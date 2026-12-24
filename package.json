@@ -33,7 +33,7 @@
   "scripts": {
     "dev": "install-electron && electron-vite dev",
     "build": "electron-vite build",
-    "package:mac": "electron-vite build && electron-builder --mac",
+    "package:mac": "electron-vite build && electron-builder --mac && codesign --verify --deep --strict dist/mac*/*.app",
     "typecheck": "tsc --noEmit",
     "test": "vitest run",
     "test:watch": "vitest",
@@ -73,6 +73,7 @@
     "mac": {
       "category": "public.app-category.developer-tools",
       "icon": "assets/ai-pulse.icns",
+      "identity": "-",
       "target": [
         "dmg",
         "zip"
