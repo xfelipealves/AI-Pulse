@@ -3,7 +3,8 @@ import path from 'node:path'
 import { describe, expect, it } from 'vitest'
 import { findBinary, firstUrl } from '../src/main/accounts/cli'
 import { activateCodexAccount, listCodexAccounts, removeCodexAccount, storeCodexLogin } from '../src/main/accounts/codexAccounts'
-import { claudeConfigDirFor } from '../src/main/accounts/claudeAccounts'
+import { claudeConfigDirFor, listClaudeAccounts } from '../src/main/accounts/claudeAccounts'
+import { keychainServiceFor } from '../src/main/providers/claude'
 import { member, tempDir, writeAuth } from './helpers'
 
 async function codexHome(): Promise<string> {
@@ -140,6 +141,22 @@ describe('Claude config directories', () => {
     expect(await claudeConfigDirFor(root, 'claude:system')).toBeUndefined()
     expect(await claudeConfigDirFor(root, undefined, 36)).toBe(path.join(root, 'account-10'))
     await expect(claudeConfigDirFor(root, 'claude:../../etc')).rejects.toThrow('Invalid account')
+  })
+})
+
+describe('Claude accounts', () => {
+  it('leaves out a login that has not finished signing in', async () => {
+    const root = await tempDir()
+    for (const name of ['signing-in', 'with-token', 'with-email']) await mkdir(path.join(root, name))
+    await writeFile(path.join(root, 'with-email/.claude.json'), JSON.stringify({ oauthAccount: { emailAddress: 'work@example.com' } }))
+
+    const accounts = await listClaudeAccounts('/nowhere', root, async (service) => (service === keychainServiceFor(path.join(root, 'with-token')) ? 'invented' : undefined))
+
+    expect(accounts.map((account) => [account.id, account.email])).toEqual([
+      ['claude:system', undefined],
+      ['claude:with-email', 'work@example.com'],
+      ['claude:with-token', undefined]
+    ])
   })
 })
 

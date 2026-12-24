@@ -96,7 +96,8 @@ export async function loadClaude(options: ClaudeOptions): Promise<Account[]> {
 
 async function loadLogin(login: ClaudeLogin, raw: string | undefined, options: ClaudeOptions): Promise<Account | undefined> {
   const credentials = parseCredentials(raw)
-  if (!credentials?.accessToken) return login.configDir ? { id: login.id, provider: 'claude', email: login.email, active: false, windows: [], error: EXPIRED } : undefined
+  // A managed login without an email has not finished signing in yet.
+  if (!credentials?.accessToken) return login.configDir && login.email ? { id: login.id, provider: 'claude', email: login.email, active: false, windows: [], error: EXPIRED } : undefined
 
   const account: Account = {
     id: login.id,
