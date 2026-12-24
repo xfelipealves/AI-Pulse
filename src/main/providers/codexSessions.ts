@@ -22,11 +22,17 @@ const YEAR = /^\d{4}$/
 const MONTH_OR_DAY = /^\d{2}$/
 const ROLLOUT_FILE = /^rollout-.+\.jsonl$/
 const CREATOR_ACCOUNT_ID = /"creator_account_id"\s*:\s*"([^"]+)"/
+const CREATOR_USER_ID = /"creator_user_id"\s*:\s*"([^"]+)"/
+
+/** Who started a session: a ChatGPT workspace and, in newer sessions, the person. */
+export type SessionCreator = { accountId: string; userId?: string }
 
 export type SessionScanOptions = {
   sessionsDir: string
-  /** Stop scanning once every one of these accounts has a sample. */
-  accountIds?: string[]
+  /** Names the login a session belongs to; a session without one is ignored. Defaults to the account ID. */
+  loginOf?: (creator: SessionCreator) => string | undefined
+  /** Stop scanning once every one of these logins has a sample. */
+  wanted?: string[]
   now?: () => number
   maxFiles?: number
   maxAgeMs?: number
@@ -34,13 +40,14 @@ export type SessionScanOptions = {
   tailBytes?: number
 }
 
-type FileResult = { mtimeMs: number; size: number; accountId?: string; sample?: UsageSample }
+type SessionFile = { creator?: SessionCreator; sample?: UsageSample }
+type FileResult = SessionFile & { mtimeMs: number; size: number }
 
 /**
- * Finds the newest rate-limit sample per account in Codex rollout files.
+ * Finds the newest rate-limit sample per login in Codex rollout files.
  *
- * A sample is attributed to the account recorded in the session's `session_meta`
- * line (`creator_account_id`). Sessions without that field are ignored rather than guessed.
+ * A sample is attributed to the creator recorded in the session's `session_meta` line
+ * (`creator_account_id`, `creator_user_id`). Sessions without an account are ignored rather than guessed.
  * Per-file results are cached by mtime and size, so unchanged files are not re-read.
  */
 export function createSessionReader(): { latestSamples: (options: SessionScanOptions) => Promise<Map<string, UsageSample>> } {
@@ -49,7 +56,7 @@ export function createSessionReader(): { latestSamples: (options: SessionScanOpt
   async function latestSamples(options: SessionScanOptions): Promise<Map<string, UsageSample>> {
     const settings = { ...DEFAULTS, ...options }
     const now = (options.now ?? Date.now)()
-    const wanted = options.accountIds ? new Set(options.accountIds) : undefined
+    const loginOf = options.loginOf ?? ((creator: SessionCreator) => creator.accountId)
     const samples = new Map<string, UsageSample>()
 
     const files = await newestRolloutFiles(settings.sessionsDir, settings.maxFiles)
@@ -65,12 +72,13 @@ export function createSessionReader(): { latestSamples: (options: SessionScanOpt
         cache.set(filePath, result)
       }
 
-      const { accountId, sample } = result
-      if (!accountId || !sample || samples.has(accountId)) continue
+      const { creator, sample } = result
+      const login = creator && loginOf(creator)
+      if (!login || !sample || samples.has(login)) continue
       const sampledAt = Date.parse(sample.sampledAt)
       if (sampledAt > now + CLOCK_SKEW_MS || now - sampledAt > settings.maxAgeMs) continue
-      samples.set(accountId, sample)
-      if (wanted && [...wanted].every((id) => samples.has(id))) break
+      samples.set(login, sample)
+      if (options.wanted?.every((id) => samples.has(id))) break
     }
 
     for (const filePath of cache.keys()) if (!seen.has(filePath)) cache.delete(filePath)
@@ -80,14 +88,16 @@ export function createSessionReader(): { latestSamples: (options: SessionScanOpt
   return { latestSamples }
 }
 
-export async function readSessionFile(filePath: string, headBytes: number, tailBytes: number): Promise<{ accountId?: string; sample?: UsageSample }> {
+export async function readSessionFile(filePath: string, headBytes: number, tailBytes: number): Promise<SessionFile> {
   let handle: Awaited<ReturnType<typeof open>> | undefined
   try {
     handle = await open(filePath, 'r')
     const { size } = await handle.stat()
     const head = await readRange(handle, 0, Math.min(size, headBytes))
-    const accountId = CREATOR_ACCOUNT_ID.exec(head.split('\n', 1)[0])?.[1]
+    const meta = head.split('\n', 1)[0]
+    const accountId = CREATOR_ACCOUNT_ID.exec(meta)?.[1]
     if (!accountId) return {}
+    const creator = { accountId, userId: CREATOR_USER_ID.exec(meta)?.[1] }
 
     const tailStart = Math.max(0, size - tailBytes)
     const tail = await readRange(handle, tailStart, size - tailStart)
@@ -95,9 +105,9 @@ export async function readSessionFile(filePath: string, headBytes: number, tailB
     const lines = (tailStart === 0 ? tail : tail.slice(tail.indexOf('\n') + 1)).split('\n')
     for (let index = lines.length - 1; index >= 0; index--) {
       const sample = parseSampleLine(lines[index])
-      if (sample) return { accountId, sample }
+      if (sample) return { creator, sample }
     }
-    return { accountId }
+    return { creator }
   } catch {
     return {}
   } finally {

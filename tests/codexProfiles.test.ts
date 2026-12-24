@@ -1,8 +1,8 @@
 import { writeFile } from 'node:fs/promises'
 import path from 'node:path'
 import { describe, expect, it } from 'vitest'
-import { decodeJwtClaims, readProfiles } from '../src/main/providers/codexProfiles'
-import { idToken, tempDir, writeAuth } from './helpers'
+import { decodeJwtClaims, groupLogins, readProfiles } from '../src/main/providers/codexProfiles'
+import { idToken, member, tempDir, writeAuth } from './helpers'
 
 describe('readProfiles', () => {
   it('reads the default profile first, then named profiles in filename order', async () => {
@@ -34,6 +34,36 @@ describe('readProfiles', () => {
 
   it('returns nothing when the Codex home does not exist', async () => {
     expect(await readProfiles(path.join(await tempDir(), 'missing'))).toEqual([])
+  })
+})
+
+describe('groupLogins', () => {
+  it('orders the files of one login by auth.json, then by the latest renewal', async () => {
+    const home = await tempDir()
+    await writeAuth(path.join(home, 'auth.json'), 'acct-a', member('user-1', 'a@example.com'))
+    await writeAuth(path.join(home, 'auth-profiles/old.json'), 'acct-a', member('user-1', 'a@example.com'), { lastRefresh: '2026-09-01T00:00:00.000Z' })
+    await writeAuth(path.join(home, 'auth-profiles/recent.json'), 'acct-a', {}, { lastRefresh: '2026-10-08T00:00:00.000Z' })
+    await writeAuth(path.join(home, 'auth-profiles/none.json'), undefined)
+
+    const logins = groupLogins(await readProfiles(home))
+
+    expect(logins.map((login) => [login.id, login.system, login.profiles.map((profile) => profile.key)])).toEqual([['codex:acct-a:user-1', true, ['default', 'recent', 'old']]])
+  })
+
+  it('does not guess whose a profile is when a workspace has several people', async () => {
+    const home = await tempDir()
+    await writeAuth(path.join(home, 'auth-profiles/a.json'), 'team', member('user-1', 'a@example.com'))
+    await writeAuth(path.join(home, 'auth-profiles/b.json'), 'team', member('user-2', 'b@example.com'))
+    await writeAuth(path.join(home, 'auth-profiles/c.json'), 'team')
+    await writeAuth(path.join(home, 'auth-profiles/d.json'), 'team')
+
+    const logins = groupLogins(await readProfiles(home))
+
+    expect(logins.map((login) => [login.id, login.profiles.length])).toEqual([
+      ['codex:team:user-1', 1],
+      ['codex:team:user-2', 1],
+      ['codex:team', 2]
+    ])
   })
 })
 
