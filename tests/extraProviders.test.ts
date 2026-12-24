@@ -1,7 +1,7 @@
-import { mkdir, writeFile } from 'node:fs/promises'
+import { mkdir, symlink, writeFile } from 'node:fs/promises'
 import path from 'node:path'
 import { describe, expect, it, vi } from 'vitest'
-import { loadGemini, parseQuota } from '../src/main/providers/gemini'
+import { findGeminiOAuthClient, loadGemini, parseQuota } from '../src/main/providers/gemini'
 import { HttpError } from '../src/main/providers/http'
 import { loadMiniMax, parseRemains } from '../src/main/providers/minimax'
 import { loadOpenCode } from '../src/main/providers/opencode'
@@ -9,10 +9,10 @@ import { idToken, tempDir } from './helpers'
 
 const NOW = Date.parse('2026-10-06T12:00:00.000Z')
 
-async function geminiHome(expiry: number): Promise<string> {
+async function geminiHome(expiry: number, refreshToken = 'refresh'): Promise<string> {
   const home = await tempDir()
   await mkdir(path.join(home, '.gemini'))
-  await writeFile(path.join(home, '.gemini/oauth_creds.json'), JSON.stringify({ access_token: 'old', refresh_token: 'refresh', expiry_date: expiry, id_token: idToken({ email: 'g@example.com' }) }))
+  await writeFile(path.join(home, '.gemini/oauth_creds.json'), JSON.stringify({ access_token: 'old', refresh_token: refreshToken, expiry_date: expiry, id_token: idToken({ email: 'g@example.com' }) }))
   return home
 }
 
@@ -51,6 +51,33 @@ describe('loadGemini', () => {
     const [account] = await loadGemini({ home: await geminiHome(NOW - 1), findOAuthClient: async () => ({ clientId: 'id', clientSecret: 'secret' }), fetch, now: () => NOW })
 
     expect(account.error).toBe('This Google account has no Gemini CLI quota.')
+  })
+
+  it('tells a missing CLI from a login that Google no longer renews', async () => {
+    const home = await geminiHome(NOW - 1, 'never-renewed')
+    const [withoutCli] = await loadGemini({ home, findOAuthClient: async () => undefined, fetch: vi.fn(), now: () => NOW })
+    expect(withoutCli.error).toBe('Could not find the Gemini CLI, which is needed to renew this login.')
+
+    const [rejected] = await loadGemini({
+      home,
+      findOAuthClient: async () => ({ clientId: 'id', clientSecret: 'other' }),
+      fetch: async () => Promise.reject(new HttpError(400)),
+      now: () => NOW + 7_200_000
+    })
+    expect(rejected.error).toBe('Session expired. Run `gemini` to sign in again.')
+  })
+
+  it('finds the OAuth client of a Gemini CLI installed anywhere in PATH', async () => {
+    const root = await tempDir()
+    const cli = path.join(root, 'lib/node_modules/@google/gemini-cli')
+    await mkdir(path.join(cli, 'bundle'), { recursive: true })
+    await mkdir(path.join(root, 'bin'))
+    await writeFile(path.join(cli, 'package.json'), JSON.stringify({ name: '@google/gemini-cli' }))
+    await writeFile(path.join(cli, 'bundle/chunk.js'), 'var OAUTH_CLIENT_ID = "invented.example.com";\nvar OAUTH_CLIENT_SECRET = "invented-value";')
+    await symlink(path.join(cli, 'bundle/chunk.js'), path.join(root, 'bin/gemini'))
+
+    expect(await findGeminiOAuthClient(['/missing', path.join(root, 'bin')].join(path.delimiter))).toEqual({ clientId: 'invented.example.com', clientSecret: 'invented-value' })
+    expect(await findGeminiOAuthClient('/missing')).toBeUndefined()
   })
 
   it('returns nothing without a Gemini CLI login', async () => {
