@@ -1,4 +1,4 @@
-import type { Account, ManagedAccount } from '../shared/types'
+import { PROVIDERS, type Account, type ManagedAccount } from '../shared/types'
 import type { Loader } from './snapshot'
 
 /**
@@ -66,7 +66,7 @@ const DEMO_ACCOUNTS: Account[] = [
   }
 ]
 
-export const demoLoaders: Loader[] = [async () => DEMO_ACCOUNTS.map((account) => ({ ...account }))]
+export const demoLoaders: Loader[] = PROVIDERS.map((provider) => ({ provider, load: async () => DEMO_ACCOUNTS.filter((account) => account.provider === provider) }))
 
 export const DEMO_MANAGED_ACCOUNTS: ManagedAccount[] = [
   { id: 'codex:demo-1', provider: 'codex', email: 'ada@example.com', system: true, active: true, canActivate: false, canRemove: false },

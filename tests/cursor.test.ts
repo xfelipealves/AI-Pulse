@@ -56,6 +56,12 @@ describe('loadCursor', () => {
     }
   })
 
+  it('reports an unreadable Keychain only when the app has no login either', async () => {
+    const options = { home: '/nowhere', readKeychain: async () => Promise.reject(new Error('locked')), fetch: async () => summary }
+    await expect(loadCursor({ ...options, readAppState: async () => undefined })).rejects.toThrow('locked')
+    expect(await loadCursor({ ...options, readAppState: async () => ({ accessToken: token }) })).toHaveLength(1)
+  })
+
   it('does not try the app login when the CLI session works or the service is down', async () => {
     const readAppState = vi.fn()
     const [account] = await loadCursor({ home: '/nowhere', readKeychain: async () => token, readAppState, fetch: async () => Promise.reject(new HttpError(500)) })

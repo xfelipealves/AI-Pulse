@@ -89,7 +89,10 @@ export async function loadClaude(options: ClaudeOptions): Promise<Account[]> {
     logins
       .filter((login) => login === system || !sameSubscription(login, system))
       .map(async (login) => {
-        const raw = (await keychain(login.keychainService)) ?? (login.configDir ? undefined : await readFallback())
+        let failure: unknown
+        const stored = await keychain(login.keychainService).catch((error: unknown) => void (failure = error))
+        const raw = stored ?? (login.configDir ? undefined : await readFallback())
+        if (raw === undefined && failure) throw failure
         return loadLogin(login, raw, options)
       })
   )

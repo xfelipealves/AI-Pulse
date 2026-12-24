@@ -57,7 +57,7 @@ let settings: Settings = DEFAULT_SETTINGS
 let isQuitting = false
 const watchers: FSWatcher[] = []
 
-const loaders: Record<ProviderId, Loader> = {
+const loaders: Record<ProviderId, Loader['load']> = {
   codex: () => loadCodex({ codexHome, latestSamples: sessions.latestSamples }),
   claude: () => loadClaude({ home, managedRoot: accounts.claudeRoot }),
   cursor: () => loadCursor({ home }),
@@ -71,7 +71,7 @@ const poller = createPoller({
   minGapMs: 20_000,
   load: async () => {
     const enabled = PROVIDERS.filter((id) => settings.providers[id].enabled)
-    snapshot = await buildSnapshot(DEMO ? demoLoaders : enabled.map((id) => loaders[id]), snapshot)
+    snapshot = await buildSnapshot(DEMO ? demoLoaders : enabled.map((id) => ({ provider: id, load: loaders[id] })), snapshot)
     updateTrayTitle()
     window?.webContents.send(CHANNELS.snapshotUpdated, snapshot)
   }

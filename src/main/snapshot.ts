@@ -1,15 +1,16 @@
 import type { Account, ProviderId, Snapshot } from '../shared/types'
 import { PROVIDERS, PROVIDER_NAMES, currentPercent } from '../shared/types'
 
-export type Loader = () => Promise<Account[]>
+export type Loader = { provider: ProviderId; load: () => Promise<Account[]> }
 
 /**
- * Loads every provider. A provider that throws contributes no accounts, and an account
- * whose live request failed keeps the newest values known, marked with their age.
+ * Loads every provider. An account whose live request failed keeps the newest values known,
+ * marked with their age, and so do the accounts of a provider that throws.
  */
 export async function buildSnapshot(loaders: Loader[], previous: Snapshot | undefined, now: () => number = Date.now): Promise<Snapshot> {
-  const results = await Promise.all(loaders.map((load) => load().catch((): Account[] => [])))
-  const previousById = new Map(previous?.accounts.map((account) => [account.id, { ...account, updatedAt: account.updatedAt ?? previous.generatedAt }]))
+  const last = previous?.accounts.map((account) => ({ ...account, updatedAt: account.updatedAt ?? previous.generatedAt })) ?? []
+  const results = await Promise.all(loaders.map(({ provider, load }) => load().catch(() => last.filter((account) => account.provider === provider))))
+  const previousById = new Map(last.map((account) => [account.id, account]))
   const accounts = results.flat().map((account) => newestValues(account, previousById.get(account.id)))
   accounts.sort((left, right) => PROVIDERS.indexOf(left.provider) - PROVIDERS.indexOf(right.provider) || Number(right.active) - Number(left.active))
   return { generatedAt: new Date(now()).toISOString(), accounts }

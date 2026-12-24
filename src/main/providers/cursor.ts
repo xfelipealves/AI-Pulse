@@ -29,7 +29,8 @@ export type CursorOptions = {
  * the Cursor app.
  */
 export async function loadCursor(options: CursorOptions): Promise<Account[]> {
-  const readCliState = async (): Promise<CursorState> => ({ accessToken: await (options.readKeychain ?? readKeychain)(AGENT_KEYCHAIN_SERVICE) })
+  let failure: unknown
+  const readCliState = async (): Promise<CursorState> => ({ accessToken: await (options.readKeychain ?? readKeychain)(AGENT_KEYCHAIN_SERVICE).catch((error: unknown) => void (failure = error)) })
   const readApp = options.readAppState ?? (() => readAppState(path.join(options.home, STATE_DB)))
   let expired: Account[] = []
   for (const readState of [readCliState, readApp]) {
@@ -40,6 +41,7 @@ export async function loadCursor(options: CursorOptions): Promise<Account[]> {
     if (account.error !== EXPIRED) return [account]
     expired = [account]
   }
+  if (expired.length === 0 && failure) throw failure
   return expired
 }
 
