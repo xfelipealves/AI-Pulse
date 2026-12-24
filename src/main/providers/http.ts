@@ -1,5 +1,11 @@
+import { createHash } from 'node:crypto'
+
 export class HttpError extends Error {
-  constructor(readonly status: number) {
+  constructor(
+    readonly status: number,
+    /** From `Retry-After`, when the server sent one. */
+    readonly retryAfterMs?: number
+  ) {
     super(`HTTP ${status}`)
   }
 }
@@ -7,14 +13,52 @@ export class HttpError extends Error {
 /** GET by default; a `body` is sent as a JSON POST, or form-encoded when it is a URLSearchParams. */
 export type FetchJson = (url: string, headers: Record<string, string>, body?: Record<string, unknown> | URLSearchParams) => Promise<unknown>
 
-export const fetchJson: FetchJson = async (url, headers, body) => {
+const request: FetchJson = async (url, headers, body) => {
   const init: RequestInit = { headers: { Accept: 'application/json', ...headers }, signal: AbortSignal.timeout(15_000) }
   if (body instanceof URLSearchParams) Object.assign(init, { method: 'POST', body })
   else if (body) Object.assign(init, { method: 'POST', body: JSON.stringify(body), headers: { ...init.headers, 'Content-Type': 'application/json' } })
   const response = await fetch(url, init)
-  if (!response.ok) throw new HttpError(response.status)
+  if (!response.ok) throw new HttpError(response.status, retryAfter(response.headers.get('retry-after')))
   return response.json()
 }
+
+function retryAfter(value: string | null): number | undefined {
+  if (!value) return undefined
+  const ms = /^\d+$/.test(value.trim()) ? Number(value) * 1000 : Date.parse(value) - Date.now()
+  return ms > 0 ? ms : undefined
+}
+
+const FIRST_WAIT_MS = 60_000
+const LONGEST_WAIT_MS = 60 * 60_000
+const LONGEST_GUESS_MS = 15 * 60_000
+
+/**
+ * After a 429, fails at once instead of calling again until `Retry-After` has passed, or for
+ * 1, 2, 4, 8 and then 15 minutes without that header. Each URL and login waits on its own.
+ */
+export function withBackoff(fetch: FetchJson, now: () => number = Date.now): FetchJson {
+  const waits = new Map<string, { until: number; next: number }>()
+  return async (url, headers, body) => {
+    const key = createHash('sha256')
+      .update(JSON.stringify([url, headers]))
+      .digest('hex')
+    const wait = waits.get(key)
+    if (wait && now() < wait.until) throw new HttpError(429, wait.until - now())
+    try {
+      const result = await fetch(url, headers, body)
+      waits.delete(key)
+      return result
+    } catch (error) {
+      if (error instanceof HttpError && error.status === 429) {
+        const guess = wait?.next ?? FIRST_WAIT_MS
+        waits.set(key, { until: now() + Math.min(error.retryAfterMs ?? guess, LONGEST_WAIT_MS), next: Math.min(guess * 2, LONGEST_GUESS_MS) })
+      }
+      throw error
+    }
+  }
+}
+
+export const fetchJson: FetchJson = withBackoff(request)
 
 export function isAuthError(error: unknown): boolean {
   return error instanceof HttpError && (error.status === 401 || error.status === 403)

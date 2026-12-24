@@ -1,0 +1,117 @@
+import { createServer, type IncomingMessage, type Server, type ServerResponse } from 'node:http'
+import type { AddressInfo } from 'node:net'
+import { afterEach, describe, expect, it, vi } from 'vitest'
+import { HttpError, fetchJson, percent, windowLabel, withBackoff } from '../src/main/providers/http'
+
+const servers: Server[] = []
+afterEach(() => servers.splice(0).forEach((server) => server.close()))
+
+async function serve(handler: (request: IncomingMessage, response: ServerResponse, body: string) => void): Promise<string> {
+  const server = createServer((request, response) => {
+    let body = ''
+    request.on('data', (chunk) => (body += chunk)).on('end', () => handler(request, response, body))
+  })
+  servers.push(server)
+  await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve))
+  return `http://127.0.0.1:${(server.address() as AddressInfo).port}`
+}
+
+const failure = (promise: Promise<unknown>): Promise<unknown> =>
+  promise.then(
+    () => undefined,
+    (error: unknown) => error
+  )
+
+describe('fetchJson', () => {
+  it('sends GET, JSON and form requests', async () => {
+    const url = await serve((request, response, body) => response.end(JSON.stringify({ method: request.method, type: request.headers['content-type'], token: request.headers.authorization, body })))
+
+    expect(await fetchJson(url, { Authorization: 'Bearer invented' })).toEqual({ method: 'GET', token: 'Bearer invented', body: '' })
+    expect(await fetchJson(url, {}, { project: 'p' })).toMatchObject({ method: 'POST', type: 'application/json', body: '{"project":"p"}' })
+    expect(await fetchJson(url, {}, new URLSearchParams({ a: '1' }))).toMatchObject({ method: 'POST', type: expect.stringMatching(/^application\/x-www-form-urlencoded/), body: 'a=1' })
+  })
+
+  it('reports the status, and Retry-After as seconds or as a date', async () => {
+    const headers: Record<string, string> = { '/seconds': '120', '/date': new Date(Date.now() + 60_000).toUTCString(), '/past': new Date(0).toUTCString() }
+    const url = await serve((request, response) => {
+      const value = headers[request.url!]
+      response.writeHead(503, value ? { 'Retry-After': value } : {}).end()
+    })
+    const wait = async (path: string): Promise<unknown> => ((await failure(fetchJson(url + path, {}))) as HttpError).retryAfterMs
+
+    expect(await failure(fetchJson(url, {}))).toMatchObject({ status: 503, retryAfterMs: undefined })
+    expect(await wait('/seconds')).toBe(120_000)
+    expect(await wait('/date')).toBeGreaterThan(55_000)
+    expect(await wait('/past')).toBeUndefined()
+  })
+
+  it('does not send the token along when redirected to another origin', async () => {
+    const elsewhere = await serve((request, response) => response.end(JSON.stringify({ token: request.headers.authorization ?? null, cookie: request.headers.cookie ?? null })))
+    const url = await serve((_request, response) => response.writeHead(302, { Location: elsewhere }).end())
+
+    expect(await fetchJson(url, { Authorization: 'Bearer invented', Cookie: 'session=invented' })).toEqual({ token: null, cookie: null })
+  })
+})
+
+describe('withBackoff', () => {
+  const setup = () => {
+    let time = 0
+    const answer = vi.fn(async (): Promise<unknown> => Promise.reject(new HttpError(429)))
+    const fetch = withBackoff(answer, () => time)
+    const call = (token = 'a') => failure(fetch('https://example.com/usage', { Authorization: token }))
+    return { answer, call, wait: (ms: number) => (time += ms) }
+  }
+
+  it('waits longer after each 429 without Retry-After, up to 15 minutes', async () => {
+    const { answer, call, wait } = setup()
+    // A refresh every 20 seconds, as while Codex or Claude Code are working.
+    for (let elapsed = 0; elapsed < 60 * 60_000; elapsed += 20_000) {
+      expect(await call()).toMatchObject({ status: 429 })
+      wait(20_000)
+    }
+    // At 0, 1, 3, 7, 15, 30 and 45 minutes.
+    expect(answer).toHaveBeenCalledTimes(7)
+  })
+
+  it('respects Retry-After, within an hour', async () => {
+    const { answer, call, wait } = setup()
+    answer.mockRejectedValueOnce(new HttpError(429, 300_000)).mockRejectedValueOnce(new HttpError(429, 24 * 60 * 60_000))
+    await call()
+    wait(299_999)
+    await call()
+    expect(answer).toHaveBeenCalledTimes(1)
+    wait(1)
+    await call()
+    expect(answer).toHaveBeenCalledTimes(2)
+    wait(60 * 60_000)
+    await call()
+    expect(answer).toHaveBeenCalledTimes(3)
+  })
+
+  it('starts over after a success, and does not hold back other logins or errors', async () => {
+    const { answer, call, wait } = setup()
+    await call()
+    await call('b')
+    expect(answer).toHaveBeenCalledTimes(2)
+
+    wait(60_000)
+    answer.mockResolvedValueOnce({})
+    expect(await call()).toBeUndefined()
+    await call()
+    wait(60_000)
+    answer.mockRejectedValue(new HttpError(500))
+    await call()
+    await call()
+    expect(answer).toHaveBeenCalledTimes(6)
+  })
+})
+
+describe('response helpers', () => {
+  it('names windows by their length', () => {
+    expect([18_000, 604_800, 2_592_000, 5_400, undefined].map(windowLabel)).toEqual(['5h', 'Weekly', '30d', '90m', 'Limit'])
+  })
+
+  it('accepts only finite percentages, within 0 to 100', () => {
+    expect([120, -1, 33.3, NaN, '50', null].map(percent)).toEqual([100, 0, 33.3, undefined, undefined, undefined])
+  })
+})
