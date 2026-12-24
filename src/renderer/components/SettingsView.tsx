@@ -17,22 +17,16 @@ const DESCRIPTIONS: Record<ProviderId, string> = {
 
 const REFRESH_LABELS: Record<number, string> = { 30: '30 seconds', 60: '1 minute', 120: '2 minutes', 300: '5 minutes' }
 
-export function SettingsView({ bridge }: { bridge: PulseBridge }): ReactElement {
+export function SettingsView({ bridge, login }: { bridge: PulseBridge; login: LoginState | null }): ReactElement {
   const [state, setState] = useState<SettingsState | null>(null)
   const [accounts, setAccounts] = useState<ManagedAccount[]>([])
-  const [login, setLogin] = useState<LoginState | null>(null)
 
   const loadAccounts = useCallback(() => void bridge.listAccounts().then(setAccounts), [bridge])
 
   useEffect(() => {
     void bridge.getSettings().then(setState)
     loadAccounts()
-    const offLogin = bridge.onLoginState(setLogin)
-    const offAccounts = bridge.onAccountsChanged(loadAccounts)
-    return () => {
-      offLogin()
-      offAccounts()
-    }
+    return bridge.onAccountsChanged(loadAccounts)
   }, [bridge, loadAccounts])
 
   if (!state) return <div className="empty">Loading settings…</div>

@@ -1,6 +1,7 @@
 import { ArrowLeft, Power, RefreshCw, Settings as SettingsIcon } from 'lucide-react'
-import { useState, type ReactElement } from 'react'
+import { useEffect, useState, type ReactElement } from 'react'
 import logo from '../../assets/ai-pulse-icon.svg'
+import type { LoginState } from '../shared/types'
 import { AccountCard } from './components/AccountCard'
 import { SettingsView } from './components/SettingsView'
 import { relativeTime } from './format'
@@ -12,6 +13,14 @@ export function App(): ReactElement {
   const now = useNow()
   const [refreshing, setRefreshing] = useState(false)
   const [view, setView] = useState<'usage' | 'settings'>('usage')
+  // Kept here so a sign-in, and its code prompt, survive leaving Settings to check something.
+  const [login, setLogin] = useState<LoginState | null>(null)
+  useEffect(() => bridge?.onLoginState(setLogin), [bridge])
+
+  const closeSettings = (): void => {
+    setView('usage')
+    if (login?.status === 'done' || login?.status === 'error') setLogin(null)
+  }
 
   const refresh = async (): Promise<void> => {
     setRefreshing(true)
@@ -22,7 +31,7 @@ export function App(): ReactElement {
     <main className="shell">
       <header className="topbar">
         {view === 'settings' ? (
-          <button className="backButton" onClick={() => setView('usage')}>
+          <button className="backButton" onClick={closeSettings}>
             <ArrowLeft size={16} /> Settings
           </button>
         ) : (
@@ -39,7 +48,7 @@ export function App(): ReactElement {
           ) : null}
           <button
             className={`iconButton ${view === 'settings' ? 'pressed' : ''}`}
-            onClick={() => setView(view === 'settings' ? 'usage' : 'settings')}
+            onClick={() => (view === 'settings' ? closeSettings() : setView('settings'))}
             disabled={!bridge}
             title="Settings"
             aria-label="Settings"
@@ -51,7 +60,7 @@ export function App(): ReactElement {
 
       <section className="cards">
         {view === 'settings' && bridge ? (
-          <SettingsView bridge={bridge} />
+          <SettingsView bridge={bridge} login={login} />
         ) : (
           <>
             {snapshot?.accounts.map((account) => (
