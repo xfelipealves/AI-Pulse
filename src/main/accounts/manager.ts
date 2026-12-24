@@ -5,6 +5,8 @@ import { claudeConfigDirFor, listClaudeAccounts, removeClaudeAccount } from './c
 import { findBinary, runLogin, type LoginProcess } from './cli'
 import { activateCodexAccount, codexLoginHome, listCodexAccounts, removeCodexAccount, storeCodexLogin } from './codexAccounts'
 
+const FAILED = 'Sign-in was cancelled or failed.'
+
 export type AccountManagerOptions = {
   home: string
   codexHome: string
@@ -15,74 +17,86 @@ export type AccountManagerOptions = {
   onAccountsChanged: () => void
 }
 
+/** One sign-in attempt. Only the current one may publish; a replaced or cancelled one ends silently. */
+type SignIn = { state: LoginState; process?: LoginProcess }
+
 export function createAccountManager(options: AccountManagerOptions) {
   const claudeRoot = path.join(options.dataDir, 'claude-accounts')
-  let login: { process: LoginProcess; state: LoginState } | undefined
+  const scratchRoot = path.join(options.dataDir, 'tmp')
+  let current: SignIn | undefined
 
-  const publish = (state: LoginState | null): void => {
-    if (login && state) login.state = state
-    options.onLoginState(state)
+  function begin(provider: LoginState['provider'], accountId: string | undefined): SignIn {
+    current?.process?.cancel()
+    const signIn: SignIn = { state: { provider, accountId, status: 'running', message: 'Finish signing in in your browser.' } }
+    current = signIn
+    options.onLoginState(signIn.state)
+    return signIn
   }
 
-  async function startCodexLogin(accountId: string | undefined): Promise<void> {
+  function update(signIn: SignIn, change: Partial<LoginState>): void {
+    if (signIn !== current) return
+    signIn.state = { ...signIn.state, ...change }
+    options.onLoginState(signIn.state)
+  }
+
+  function finish(signIn: SignIn, status: 'done' | 'error', message: string): void {
+    if (signIn === current) {
+      current = undefined
+      options.onLoginState({ provider: signIn.state.provider, accountId: signIn.state.accountId, status, message })
+    }
+    if (status === 'done') options.onAccountsChanged()
+  }
+
+  async function startCodexLogin(signIn: SignIn): Promise<void> {
     const binary = findBinary('codex')
-    if (!binary) return publish({ provider: 'codex', accountId, status: 'error', message: 'Codex CLI not found. Install it first.' })
-    const loginHome = await codexLoginHome(path.join(options.dataDir, 'tmp'))
-    const state: LoginState = { provider: 'codex', accountId, status: 'running', message: 'Finish signing in in your browser.' }
-    login = {
-      state,
-      process: runLogin({
-        binary,
-        args: ['-c', 'cli_auth_credentials_store="file"', 'login'],
-        env: { ...process.env, CODEX_HOME: loginHome },
-        onUrl: (url) => publish({ ...login!.state, url }),
-        onNeedsCode: () => undefined,
-        onExit: (ok) => {
-          void (async () => {
-            if (!ok) return finish({ ...state, status: 'error', message: 'Sign-in was cancelled or failed.' }, loginHome)
-            try {
-              await storeCodexLogin(options.codexHome, loginHome)
-              finish({ ...state, status: 'done', message: 'Account saved.' })
-            } catch (error) {
-              finish({ ...state, status: 'error', message: error instanceof Error ? error.message : 'Could not save the login.' })
-            }
-          })()
-        }
-      })
-    }
-    publish(state)
+    if (!binary) return finish(signIn, 'error', 'Codex CLI not found. Install it first.')
+    const loginHome = await codexLoginHome(scratchRoot)
+    const discard = (): Promise<void> => deleteDirectory(loginHome)
+    if (signIn !== current) return discard()
+    signIn.process = runLogin({
+      binary,
+      args: ['-c', 'cli_auth_credentials_store="file"', 'login'],
+      env: { ...process.env, CODEX_HOME: loginHome },
+      onUrl: (url) => update(signIn, { url }),
+      onNeedsCode: () => undefined,
+      onExit: (ok) => {
+        void (async () => {
+          if (!ok || signIn !== current) {
+            await discard()
+            return finish(signIn, 'error', FAILED)
+          }
+          try {
+            await storeCodexLogin(options.codexHome, loginHome)
+            finish(signIn, 'done', 'Account saved.')
+          } catch (error) {
+            finish(signIn, 'error', error instanceof Error ? error.message : 'Could not save the login.')
+          }
+        })()
+      }
+    })
   }
 
-  async function startClaudeLogin(accountId: string | undefined): Promise<void> {
+  async function startClaudeLogin(signIn: SignIn): Promise<void> {
     const binary = findBinary('claude')
-    if (!binary) return publish({ provider: 'claude', accountId, status: 'error', message: 'Claude Code not found. Install it first.' })
+    if (!binary) return finish(signIn, 'error', 'Claude Code not found. Install it first.')
+    const { accountId } = signIn.state
     const configDir = await claudeConfigDirFor(claudeRoot, accountId)
-    const isNew = !accountId
-    const state: LoginState = { provider: 'claude', accountId, status: 'running', message: 'Finish signing in in your browser.' }
-    login = {
-      state,
-      process: runLogin({
-        binary,
-        args: ['auth', 'login'],
-        env: configDir ? { ...process.env, CLAUDE_CONFIG_DIR: configDir } : { ...process.env },
-        codePrompt: /paste code/i,
-        onUrl: (url) => publish({ ...login!.state, url }),
-        onNeedsCode: () => publish({ ...login!.state, status: 'needs-code', message: 'After signing in, paste the code shown in the browser.' }),
-        onExit: (ok) => {
-          if (ok) return finish({ ...state, status: 'done', message: 'Account saved.' })
-          if (isNew && configDir) void rm(configDir, { recursive: true, force: true })
-          finish({ ...state, status: 'error', message: 'Sign-in was cancelled or failed.' })
-        }
-      })
+    const discard = async (): Promise<void> => {
+      if (!accountId && configDir) await deleteDirectory(configDir)
     }
-    publish(state)
-  }
-
-  function finish(state: LoginState, cleanup?: string): void {
-    login = undefined
-    if (cleanup) void rm(cleanup, { recursive: true, force: true })
-    options.onLoginState(state)
-    if (state.status === 'done') options.onAccountsChanged()
+    if (signIn !== current) return discard()
+    signIn.process = runLogin({
+      binary,
+      args: ['auth', 'login'],
+      env: configDir ? { ...process.env, CLAUDE_CONFIG_DIR: configDir } : { ...process.env },
+      codePrompt: /paste code/i,
+      onUrl: (url) => update(signIn, { url }),
+      onNeedsCode: () => update(signIn, { status: 'needs-code', message: 'After signing in, paste the code shown in the browser.' }),
+      onExit: (ok) => {
+        if (ok) return finish(signIn, 'done', 'Account saved.')
+        void discard().then(() => finish(signIn, 'error', FAILED))
+      }
+    })
   }
 
   return {
@@ -91,19 +105,21 @@ export function createAccountManager(options: AccountManagerOptions) {
       return [...codex, ...claude]
     },
     async startLogin(provider: 'codex' | 'claude', accountId?: string): Promise<void> {
-      login?.process.cancel()
-      login = undefined
-      if (provider === 'codex') await startCodexLogin(accountId)
-      else await startClaudeLogin(accountId)
+      const signIn = begin(provider, accountId)
+      try {
+        await (provider === 'codex' ? startCodexLogin(signIn) : startClaudeLogin(signIn))
+      } catch (error) {
+        finish(signIn, 'error', error instanceof Error ? error.message : FAILED)
+      }
     },
     submitCode(code: string): void {
-      if (!login || login.state.status !== 'needs-code') return
-      login.process.submitCode(code)
-      publish({ ...login.state, status: 'running', message: 'Checking the code…' })
+      if (current?.state.status !== 'needs-code') return
+      current.process?.submitCode(code)
+      update(current, { status: 'running', message: 'Checking the code…' })
     },
     cancelLogin(): void {
-      login?.process.cancel()
-      login = undefined
+      current?.process?.cancel()
+      current = undefined
       options.onLoginState(null)
     },
     async activate(id: string): Promise<void> {
@@ -116,8 +132,14 @@ export function createAccountManager(options: AccountManagerOptions) {
       else await removeClaudeAccount(options.home, claudeRoot, id)
       options.onAccountsChanged()
     },
+    /** Deletes temporary Codex logins left behind when the app quit during a sign-in. */
+    deleteLeftovers: () => deleteDirectory(scratchRoot),
     claudeRoot
   }
+}
+
+async function deleteDirectory(directory: string): Promise<void> {
+  await rm(directory, { recursive: true, force: true }).catch(() => undefined)
 }
 
 export type AccountManager = ReturnType<typeof createAccountManager>

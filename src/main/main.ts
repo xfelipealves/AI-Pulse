@@ -79,6 +79,7 @@ const poller = createPoller({
 
 app.whenReady().then(async () => {
   settings = DEMO ? demoSettings() : await store.load()
+  if (!DEMO) void accounts.deleteLeftovers()
   applyLoginItem()
   registerIpc()
   window = createWindow()

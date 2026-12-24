@@ -47,16 +47,17 @@ type RunLoginOptions = {
 export function runLogin(options: RunLoginOptions): LoginProcess {
   const child = spawn(options.binary, options.args, { env: { ...options.env, PATH: augmentedPath(options.env) }, stdio: ['pipe', 'pipe', 'pipe'] })
   let output = ''
-  let urlSent = false
+  let sentUrl: string | undefined
   let codeRequested = false
   let finished = false
   const timer = setTimeout(() => child.kill(), options.timeoutMs ?? 10 * 60_000)
 
   const onData = (chunk: Buffer): void => {
     output = `${output}${chunk.toString('utf8')}`.slice(-20_000)
+    // The URL may arrive in pieces, so a longer version of it replaces the first one.
     const url = firstUrl(output)
-    if (url && !urlSent) {
-      urlSent = true
+    if (url && url !== sentUrl && (!sentUrl || url.startsWith(sentUrl))) {
+      sentUrl = url
       options.onUrl(url)
     }
     if (options.codePrompt?.test(output) && !codeRequested) {
@@ -73,6 +74,8 @@ export function runLogin(options: RunLoginOptions): LoginProcess {
     options.onExit(ok, output)
   }
   child.on('error', () => finish(false))
+  // Writing a code to a CLI that already closed its input fails here; its exit reports the result.
+  child.stdin.on('error', () => undefined)
   child.on('close', (code) => finish(code === 0))
 
   return {
