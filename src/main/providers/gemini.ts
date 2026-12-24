@@ -1,12 +1,16 @@
 import { readFile, readdir, realpath } from 'node:fs/promises'
 import path from 'node:path'
 import type { Account, UsageWindow } from '../../shared/types'
+import { augmentedPath } from '../accounts/cli'
 import { HttpError, fetchJson, record, text, type FetchJson } from './http'
 
 const CODE_ASSIST = 'https://cloudcode-pa.googleapis.com/v1internal'
 const TOKEN_URL = 'https://oauth2.googleapis.com/token'
 const CLIENT_ID = /OAUTH_CLIENT_ID\s*=\s*['"]([\w.-]+)['"]/
 const CLIENT_SECRET = /OAUTH_CLIENT_SECRET\s*=\s*['"]([\w-]+)['"]/
+
+/** The login cannot be renewed because the CLI, which has the OAuth client, was not found. */
+class MissingCliError extends Error {}
 
 type OAuthClient = { clientId: string; clientSecret: string }
 type StoredCredentials = { access_token?: string; refresh_token?: string; expiry_date?: number; id_token?: string }
@@ -46,6 +50,7 @@ export async function loadGemini(options: GeminiOptions): Promise<Account[]> {
     const quota = await fetch(`${CODE_ASSIST}:retrieveUserQuota`, headers, project ? { project } : {})
     return [{ ...account, plan, windows: parseQuota(quota) }]
   } catch (error) {
+    if (error instanceof MissingCliError) return [{ ...account, error: 'Could not find the Gemini CLI, which is needed to renew this login.' }]
     if (error instanceof HttpError && error.status === 403) return [{ ...account, error: 'This Google account has no Gemini CLI quota.' }]
     if (error instanceof HttpError && (error.status === 400 || error.status === 401)) return [{ ...account, error: 'Session expired. Run `gemini` to sign in again.' }]
     return [{ ...account, error: 'Usage unavailable' }]
@@ -83,7 +88,7 @@ async function accessToken(stored: StoredCredentials, options: GeminiOptions, no
   if (renewed?.refreshToken === stored.refresh_token && renewed.expiresAt > now() + 60_000) return renewed.accessToken
 
   const client = await (options.findOAuthClient ?? (() => findGeminiOAuthClient()))()
-  if (!client) throw new HttpError(401)
+  if (!client) throw new MissingCliError()
   const body = new URLSearchParams({ client_id: client.clientId, client_secret: client.clientSecret, refresh_token: stored.refresh_token, grant_type: 'refresh_token' })
   const response = record(await (options.fetch ?? fetchJson)(TOKEN_URL, {}, body))
   const token = text(response?.access_token)
@@ -93,15 +98,15 @@ async function accessToken(stored: StoredCredentials, options: GeminiOptions, no
   return token
 }
 
-/** Finds the OAuth client constants in the installed Gemini CLI bundle. */
-export async function findGeminiOAuthClient(binaries = ['/opt/homebrew/bin/gemini', '/usr/local/bin/gemini']): Promise<OAuthClient | undefined> {
-  for (const binary of binaries) {
+/** Finds the OAuth client constants in the Gemini CLI installed in one of the PATH directories. */
+export async function findGeminiOAuthClient(searchPath = augmentedPath()): Promise<OAuthClient | undefined> {
+  for (const directory of searchPath.split(path.delimiter)) {
     try {
-      const packageRoot = await packageRootOf(await realpath(binary))
-      for (const directory of [path.join(packageRoot, 'bundle'), path.join(packageRoot, 'dist')]) {
-        const files = (await readdir(directory).catch(() => [] as string[])).filter((file) => file.endsWith('.js'))
+      const packageRoot = await packageRootOf(await realpath(path.join(directory, 'gemini')))
+      for (const output of [path.join(packageRoot, 'bundle'), path.join(packageRoot, 'dist')]) {
+        const files = (await readdir(output).catch(() => [] as string[])).filter((file) => file.endsWith('.js'))
         for (const file of files) {
-          const source = await readFile(path.join(directory, file), 'utf8')
+          const source = await readFile(path.join(output, file), 'utf8')
           const clientId = CLIENT_ID.exec(source)?.[1]
           const clientSecret = CLIENT_SECRET.exec(source)?.[1]
           if (clientId && clientSecret) return { clientId, clientSecret }
