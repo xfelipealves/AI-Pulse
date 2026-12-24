@@ -1,5 +1,5 @@
 import type { Account, ProviderId, Snapshot } from '../shared/types'
-import { PROVIDERS, PROVIDER_NAMES } from '../shared/types'
+import { PROVIDERS, PROVIDER_NAMES, currentPercent } from '../shared/types'
 
 export type Loader = () => Promise<Account[]>
 
@@ -29,12 +29,12 @@ function samePerson(left: Account, right: Account): boolean {
 }
 
 /** Menu bar text: the first window of each chosen provider's active account, e.g. `Codex 80% · Claude 6%`. */
-export function menuBarTitle(snapshot: Snapshot | undefined, providers: ProviderId[] = PROVIDERS): string {
+export function menuBarTitle(snapshot: Snapshot | undefined, providers: ProviderId[] = PROVIDERS, now: number = Date.now()): string {
   if (!snapshot) return ''
   return providers
     .flatMap((provider) => {
       const account = snapshot.accounts.find((candidate) => candidate.provider === provider && candidate.active && candidate.windows.length > 0)
-      return account ? [`${PROVIDER_NAMES[provider]} ${Math.round(account.windows[0].usedPercent)}%`] : []
+      return account ? [`${PROVIDER_NAMES[provider]} ${currentPercent(account.windows[0], now)}%`] : []
     })
     .join(' · ')
 }
