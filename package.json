@@ -67,6 +67,9 @@
   "build": {
     "appId": "dev.felipe.ai-pulse",
     "productName": "AI Pulse",
+    "files": [
+      "out/**"
+    ],
     "mac": {
       "category": "public.app-category.developer-tools",
       "icon": "assets/ai-pulse.icns",
