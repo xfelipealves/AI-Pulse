@@ -64,10 +64,17 @@ export function isAuthError(error: unknown): boolean {
   return error instanceof HttpError && (error.status === 401 || error.status === 403)
 }
 
+const KNOWN_WINDOWS: Array<[label: string, seconds: number]> = [
+  ['5h', 5 * 3600],
+  ['Weekly', 7 * 24 * 3600]
+]
+
 export function windowLabel(seconds: number | undefined): string {
   if (!seconds) return 'Limit'
+  // Lengths can be a little off, such as 299 minutes; Codex allows for 5% too.
+  const known = KNOWN_WINDOWS.find(([, length]) => Math.abs(seconds - length) <= length * 0.05)
+  if (known) return known[0]
   const hours = seconds / 3600
-  if (hours === 168) return 'Weekly'
   if (hours >= 24 && hours % 24 === 0) return `${hours / 24}d`
   return Number.isInteger(hours) ? `${hours}h` : `${Math.round(seconds / 60)}m`
 }
