@@ -6,7 +6,7 @@
   <a href="https://github.com/xfelipealves/AI-Pulse/actions/workflows/ci.yml"><img src="https://github.com/xfelipealves/AI-Pulse/actions/workflows/ci.yml/badge.svg" alt="CI"></a>
   <a href="https://github.com/xfelipealves/AI-Pulse/releases/latest"><img src="https://img.shields.io/github/v/release/xfelipealves/AI-Pulse?color=2ee6a6&label=release" alt="Latest release"></a>
   <img src="https://img.shields.io/badge/platform-macOS-111?logo=apple" alt="macOS">
-  <img src="https://img.shields.io/badge/Electron-40-47848F?logo=electron&logoColor=white" alt="Electron 40">
+  <img src="https://img.shields.io/badge/Electron-45-47848F?logo=electron&logoColor=white" alt="Electron 45">
   <a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-blue" alt="MIT license"></a>
 </p>
 
@@ -56,7 +56,7 @@ Providers that aren't signed in on your Mac simply don't appear. Turn providers 
 
 ### Download
 
-1. Download the latest `.dmg` from **[Releases](https://github.com/xfelipealves/AI-Pulse/releases/latest)** (Apple silicon).
+1. Download the latest `.dmg` from **[Releases](https://github.com/xfelipealves/AI-Pulse/releases/latest)** (Apple silicon, macOS 13 or later).
 2. Drag **AI Pulse** to Applications.
 3. The app is not notarized yet, so macOS blocks the first launch. Right-click the app → **Open**, or run:
 
@@ -66,7 +66,7 @@ Providers that aren't signed in on your Mac simply don't appear. Turn providers 
 
 ### Build from source
 
-Requires macOS, Node.js 20.19+ and npm 10+.
+Requires macOS 13 or later, Node.js 22.12+ and npm 10+.
 
 ```bash
 git clone https://github.com/xfelipealves/AI-Pulse.git
