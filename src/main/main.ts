@@ -8,6 +8,7 @@ import { augmentedPath } from './accounts/cli'
 import { createAccountManager } from './accounts/manager'
 import { createActivityWatcher } from './activity'
 import { DEMO_MANAGED_ACCOUNTS, demoLoaders, foldersFor } from './demo'
+import { keychainCipher } from './keychainCipher'
 import { keepOnOwnPage } from './links'
 import { createPoller } from './poller'
 import { loadClaude } from './providers/claude'
@@ -33,10 +34,7 @@ const here = path.dirname(fileURLToPath(import.meta.url))
 const { home, dataDir } = foldersFor(DEMO, { home: homedir(), dataDir: app.getPath('userData') }, tmpdir())
 const codexHome = path.join(home, '.codex')
 const sessions = createSessionReader()
-const store = createSettingsStore(dataDir, {
-  encrypt: (plain) => safeStorage.encryptString(plain).toString('base64'),
-  decrypt: (encoded) => safeStorage.decryptString(Buffer.from(encoded, 'base64'))
-})
+const store = createSettingsStore(dataDir, keychainCipher(safeStorage))
 const accounts = createAccountManager({
   home,
   codexHome,

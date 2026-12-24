@@ -34,7 +34,7 @@ export function normalizeSettings(value: unknown): Settings {
   }
 }
 
-export type Cipher = { encrypt: (plain: string) => string; decrypt: (encoded: string) => string }
+export type Cipher = { encrypt: (plain: string) => Promise<string>; decrypt: (encoded: string) => Promise<string> }
 
 /**
  * Settings live in `settings.json`; API keys are encrypted with `cipher`
@@ -85,7 +85,7 @@ export function createSettingsStore(directory: string, cipher: Cipher) {
       const encoded = (await readSecrets())[key]
       if (!encoded) return undefined
       try {
-        return cipher.decrypt(encoded)
+        return await cipher.decrypt(encoded)
       } catch {
         return undefined
       }
@@ -94,7 +94,7 @@ export function createSettingsStore(directory: string, cipher: Cipher) {
       await inOrder(async () => {
         const secrets = await readSecrets()
         const trimmed = value?.trim()
-        if (trimmed) secrets[key] = cipher.encrypt(trimmed)
+        if (trimmed) secrets[key] = await cipher.encrypt(trimmed)
         else delete secrets[key]
         await writeJson(secretsPath, secrets)
       })
