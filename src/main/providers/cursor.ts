@@ -12,6 +12,7 @@ const ME_URL = 'https://cursor.com/api/auth/me'
 const STATE_DB = 'Library/Application Support/Cursor/User/globalStorage/state.vscdb'
 /** Where the Cursor CLI (`cursor-agent`) keeps its session. */
 const AGENT_KEYCHAIN_SERVICE = 'cursor-access-token'
+const EXPIRED = 'Session expired. Sign in to Cursor again.'
 
 export type CursorState = { accessToken?: string; email?: string; membership?: string }
 
@@ -24,32 +25,39 @@ export type CursorOptions = {
 }
 
 /**
- * The signed-in Cursor account (CLI session first, then the Cursor app), with the three
- * meters Cursor's dashboard shows for the billing cycle: total, Cursor models (`Cursor`) and other models (`Other`).
+ * The signed-in Cursor account: the CLI session or, when there is none or it no longer works,
+ * the Cursor app.
  */
 export async function loadCursor(options: CursorOptions): Promise<Account[]> {
-  const agentToken = await (options.readKeychain ?? readKeychain)(AGENT_KEYCHAIN_SERVICE)
-  const appState = agentToken ? undefined : await (options.readAppState ?? (() => readAppState(path.join(options.home, STATE_DB))))()
-  const accessToken = agentToken ?? appState?.accessToken
-  const userId = userIdFromToken(accessToken)
-  if (!accessToken || !userId) return []
+  const readCliState = async (): Promise<CursorState> => ({ accessToken: await (options.readKeychain ?? readKeychain)(AGENT_KEYCHAIN_SERVICE) })
+  const readApp = options.readAppState ?? (() => readAppState(path.join(options.home, STATE_DB)))
+  let expired: Account[] = []
+  for (const readState of [readCliState, readApp]) {
+    const state = await readState()
+    const userId = userIdFromToken(state?.accessToken)
+    if (!state?.accessToken || !userId) continue
+    const account = await loadAccount(state, userId, options.fetch ?? fetchJson)
+    if (account.error !== EXPIRED) return [account]
+    expired = [account]
+  }
+  return expired
+}
 
-  const fetch = options.fetch ?? fetchJson
-  const headers = { Cookie: `WorkosCursorSessionToken=${userId}%3A%3A${accessToken}` }
-  const account: Account = { id: 'cursor', provider: 'cursor', email: appState?.email, active: true, windows: [] }
+/** The three meters Cursor's dashboard shows for the billing cycle: total, Cursor models (`Cursor`) and other models (`Other`). */
+async function loadAccount(state: CursorState, userId: string, fetch: FetchJson): Promise<Account> {
+  const headers = { Cookie: `WorkosCursorSessionToken=${userId}%3A%3A${state.accessToken}` }
+  const account: Account = { id: 'cursor', provider: 'cursor', email: state.email, active: true, windows: [] }
   try {
     const [summary, me] = await Promise.all([fetch(USAGE_URL, headers), fetch(ME_URL, headers).catch(() => undefined)])
-    const membership = text(record(summary)?.membershipType) ?? appState?.membership
-    return [
-      {
-        ...account,
-        email: text(record(me)?.email) ?? account.email,
-        plan: membership ? `Cursor ${capitalize(membership)}` : undefined,
-        windows: parseUsage(summary)
-      }
-    ]
+    const membership = text(record(summary)?.membershipType) ?? state.membership
+    return {
+      ...account,
+      email: text(record(me)?.email) ?? account.email,
+      plan: membership ? `Cursor ${capitalize(membership)}` : undefined,
+      windows: parseUsage(summary)
+    }
   } catch (error) {
-    return [{ ...account, error: isAuthError(error) ? 'Session expired. Sign in to Cursor again.' : 'Usage unavailable' }]
+    return { ...account, error: isAuthError(error) ? EXPIRED : 'Usage unavailable' }
   }
 }
 

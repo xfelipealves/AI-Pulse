@@ -41,6 +41,28 @@ describe('loadCursor', () => {
     expect(account.email).toBe('app@example.com')
   })
 
+  it('uses the Cursor app login when the CLI left an expired or unreadable token behind', async () => {
+    const appToken = idToken({ sub: 'google-oauth2|user_app' })
+    const readAppState = async () => ({ accessToken: appToken, email: 'app@example.com' })
+    const fetch = vi.fn(async (url: string, headers: Record<string, string>) => {
+      if (!headers.Cookie.includes('user_app')) throw new HttpError(401)
+      return url.endsWith('/auth/me') ? { email: 'app@example.com' } : summary
+    })
+
+    for (const cliToken of [token, 'not-a-jwt']) {
+      const accounts = await loadCursor({ home: '/nowhere', readKeychain: async () => cliToken, readAppState, fetch })
+      expect(accounts).toMatchObject([{ email: 'app@example.com', windows: [{ usedPercent: 51.07 }, {}, {}] }])
+      expect(accounts[0].error).toBeUndefined()
+    }
+  })
+
+  it('does not try the app login when the CLI session works or the service is down', async () => {
+    const readAppState = vi.fn()
+    const [account] = await loadCursor({ home: '/nowhere', readKeychain: async () => token, readAppState, fetch: async () => Promise.reject(new HttpError(500)) })
+    expect(account.error).toBe('Usage unavailable')
+    expect(readAppState).not.toHaveBeenCalled()
+  })
+
   it('returns nothing when Cursor is not signed in, and reports a rejected session', async () => {
     expect(await loadCursor({ home: '/nowhere', readKeychain: async () => undefined, readAppState: async () => undefined })).toEqual([])
     expect(await loadCursor({ home: '/nowhere', readKeychain: async () => 'not-a-jwt' })).toEqual([])
