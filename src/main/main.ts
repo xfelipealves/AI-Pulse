@@ -1,5 +1,4 @@
 import { BrowserWindow, Menu, Tray, app, ipcMain, nativeImage, safeStorage, screen, shell } from 'electron'
-import { watch, type FSWatcher } from 'node:fs'
 import { homedir } from 'node:os'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
@@ -7,6 +6,7 @@ import { CHANNELS } from '../shared/ipc'
 import { PROVIDERS, type ProviderId, type SecretKey, type Settings, type SettingsState, type Snapshot } from '../shared/types'
 import { augmentedPath } from './accounts/cli'
 import { createAccountManager } from './accounts/manager'
+import { createActivityWatcher } from './activity'
 import { DEMO_MANAGED_ACCOUNTS, demoLoaders } from './demo'
 import { createPoller } from './poller'
 import { loadClaude } from './providers/claude'
@@ -47,15 +47,11 @@ const accounts = createAccountManager({
   }
 })
 
-/** Local folders the CLIs write to while working; activity there triggers an early refresh. */
-const ACTIVITY_DIRS = [path.join(codexHome, 'sessions'), path.join(home, '.claude/projects')]
-
 let tray: Tray | undefined
 let window: BrowserWindow | undefined
 let snapshot: Snapshot | undefined
 let settings: Settings = DEFAULT_SETTINGS
 let isQuitting = false
-const watchers: FSWatcher[] = []
 
 const loaders: Record<ProviderId, Loader['load']> = {
   codex: () => loadCodex({ codexHome, latestSamples: sessions.latestSamples }),
@@ -70,12 +66,16 @@ const poller = createPoller({
   intervalMs: () => settings.refreshSeconds * 1000,
   minGapMs: 20_000,
   load: async () => {
+    activity.attach()
     const enabled = PROVIDERS.filter((id) => settings.providers[id].enabled)
     snapshot = await buildSnapshot(DEMO ? demoLoaders : enabled.map((id) => ({ provider: id, load: loaders[id] })), snapshot)
     updateTrayTitle()
     window?.webContents.send(CHANNELS.snapshotUpdated, snapshot)
   }
 })
+
+/** The CLIs write to these folders while working; activity there triggers an early refresh. */
+const activity = createActivityWatcher([path.join(codexHome, 'sessions'), path.join(home, '.claude/projects')], () => poller.nudge())
 
 app.whenReady().then(async () => {
   settings = DEMO ? demoSettings() : await store.load()
@@ -87,20 +87,13 @@ app.whenReady().then(async () => {
   window.once('ready-to-show', () => showWindow(false))
   if (CAPTURE_DIR) window.webContents.once('did-finish-load', () => void captureScreens(CAPTURE_DIR))
   poller.start()
-  for (const directory of ACTIVITY_DIRS) {
-    try {
-      watchers.push(watch(directory, { recursive: true }, () => poller.nudge()))
-    } catch {
-      // The tool is not installed or has never run; the regular interval still applies.
-    }
-  }
 })
 
 app.on('before-quit', () => {
   isQuitting = true
   poller.stop()
   accounts.cancelLogin()
-  watchers.forEach((watcher) => watcher.close())
+  activity.close()
 })
 
 // Closing the window leaves the app running in the menu bar.
