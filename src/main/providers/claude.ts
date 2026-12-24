@@ -12,6 +12,8 @@ const execFileAsync = promisify(execFile)
 const USAGE_URL = 'https://api.anthropic.com/api/oauth/usage'
 const KEYCHAIN_SERVICE = 'Claude Code-credentials'
 const EXPIRED = 'Session expired. Re-authenticate this account.'
+/** Claude Code renews its own login when it runs, so signing in again is not needed. */
+const SYSTEM_EXPIRED = 'Session expired. Open Claude Code to renew it.'
 const WINDOWS: Array<[key: string, label: string]> = [
   ['five_hour', '5h'],
   ['seven_day', 'Weekly']
@@ -24,6 +26,7 @@ export type ClaudeLogin = {
   configDir?: string
   keychainService: string
   email?: string
+  organizationId?: string
   addedAt?: string
 }
 
@@ -41,7 +44,7 @@ export async function listClaudeLogins(home: string, managedRoot: string): Promi
         id: `claude:${name}`,
         configDir,
         keychainService: keychainServiceFor(configDir),
-        email: await readEmail(path.join(configDir, '.claude.json')),
+        ...(await readIdentity(path.join(configDir, '.claude.json'))),
         addedAt: await stat(configDir).then(
           (info) => info.birthtime.toISOString(),
           () => undefined
@@ -49,7 +52,7 @@ export async function listClaudeLogins(home: string, managedRoot: string): Promi
       }
     })
   )
-  return [{ id: 'claude:system', keychainService: KEYCHAIN_SERVICE, email: await readEmail(path.join(home, '.claude.json')) }, ...managed]
+  return [{ id: 'claude:system', keychainService: KEYCHAIN_SERVICE, ...(await readIdentity(path.join(home, '.claude.json'))) }, ...managed]
 }
 
 export type ClaudeOptions = {
@@ -80,18 +83,23 @@ export async function loadClaude(options: ClaudeOptions): Promise<Account[]> {
   const keychain = options.readKeychain ?? readKeychain
   const readFallback = options.readCredentialsFile ?? (() => readFile(path.join(options.home, '.claude/.credentials.json'), 'utf8').catch(() => undefined))
   const logins = await listClaudeLogins(options.home, options.managedRoot)
-  const systemEmail = logins[0].email
+  const [system] = logins
 
   const accounts = await Promise.all(
     logins
-      // A managed login for the same person as the default login would only repeat it.
-      .filter((login) => !login.configDir || !login.email || login.email !== systemEmail)
+      .filter((login) => login === system || !sameSubscription(login, system))
       .map(async (login) => {
         const raw = (await keychain(login.keychainService)) ?? (login.configDir ? undefined : await readFallback())
         return loadLogin(login, raw, options)
       })
   )
   return accounts.filter((account): account is Account => account !== undefined)
+}
+
+/** Such a managed login would only repeat the default one. One email can have a personal plan and a team seat. */
+function sameSubscription(left: ClaudeLogin, right: ClaudeLogin): boolean {
+  if (!left.email || left.email !== right.email) return false
+  return !left.organizationId || !right.organizationId || left.organizationId === right.organizationId
 }
 
 async function loadLogin(login: ClaudeLogin, raw: string | undefined, options: ClaudeOptions): Promise<Account | undefined> {
@@ -107,14 +115,15 @@ async function loadLogin(login: ClaudeLogin, raw: string | undefined, options: C
     active: !login.configDir,
     windows: []
   }
-  if (credentials.expiresAt && credentials.expiresAt <= (options.now ?? Date.now)()) return { ...account, error: EXPIRED }
+  const expired = login.configDir ? EXPIRED : SYSTEM_EXPIRED
+  if (credentials.expiresAt && credentials.expiresAt <= (options.now ?? Date.now)()) return { ...account, error: expired }
 
   try {
     const userAgent = await (options.userAgent ?? (() => claudeCodeUserAgent()))()
     const body = await (options.fetch ?? fetchJson)(USAGE_URL, { Authorization: `Bearer ${credentials.accessToken}`, 'anthropic-beta': 'oauth-2025-04-20', 'User-Agent': userAgent })
     return { ...account, windows: parseUsage(body) }
   } catch (error) {
-    return { ...account, error: isAuthError(error) ? EXPIRED : 'Usage unavailable' }
+    return { ...account, error: isAuthError(error) ? expired : 'Usage unavailable' }
   }
 }
 
@@ -143,11 +152,12 @@ function parseCredentials(raw: string | undefined): Credentials | undefined {
   }
 }
 
-async function readEmail(configPath: string): Promise<string | undefined> {
+async function readIdentity(configPath: string): Promise<Pick<ClaudeLogin, 'email' | 'organizationId'>> {
   try {
-    return text(record(record(JSON.parse(await readFile(configPath, 'utf8')))?.oauthAccount)?.emailAddress)
+    const account = record(record(JSON.parse(await readFile(configPath, 'utf8')))?.oauthAccount)
+    return { email: text(account?.emailAddress), organizationId: text(account?.organizationUuid) }
   } catch {
-    return undefined
+    return {}
   }
 }
 
