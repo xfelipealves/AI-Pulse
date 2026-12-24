@@ -1,3 +1,4 @@
+import path from 'node:path'
 import { PROVIDERS, type Account, type ManagedAccount } from '../shared/types'
 import type { Loader } from './snapshot'
 
@@ -74,3 +75,11 @@ export const DEMO_MANAGED_ACCOUNTS: ManagedAccount[] = [
   { id: 'claude:system', provider: 'claude', email: 'ada@example.com', system: true, active: true, canActivate: false, canRemove: false },
   { id: 'claude:account-demo', provider: 'claude', email: 'ada@studio.example', system: false, active: false, canActivate: false, canRemove: true }
 ]
+
+export type Folders = { home: string; dataDir: string }
+
+/** Demo mode gets a folder of its own, so its Settings screen neither shows nor changes the real API keys and saved accounts. */
+export function foldersFor(demo: boolean, real: Folders, temporary: string): Folders {
+  const folder = path.join(temporary, 'ai-pulse-demo')
+  return demo ? { home: folder, dataDir: folder } : real
+}
