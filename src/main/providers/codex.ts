@@ -1,6 +1,6 @@
 import path from 'node:path'
 import type { Account, UsageWindow } from '../../shared/types'
-import { readProfiles, type Profile } from './codexProfiles'
+import { groupLogins, readProfiles } from './codexProfiles'
 import type { SessionScanOptions, UsageSample } from './codexSessions'
 import { capitalize, fetchJson, isAuthError, percent, record, text, windowLabel, type FetchJson } from './http'
 
@@ -14,36 +14,42 @@ export type CodexOptions = {
 }
 
 /**
- * One account per ChatGPT account ID found in `auth.json` and `auth-profiles/*.json`.
+ * One account per ChatGPT login found in `auth.json` and `auth-profiles/*.json`.
  * Usage comes from the live usage API; when a saved token no longer works, the latest
  * limits Codex wrote to local session files are used instead. Tokens are never refreshed.
  */
 export async function loadCodex(options: CodexOptions): Promise<Account[]> {
-  const profiles = uniqueAccounts(await readProfiles(options.codexHome))
-  const activeId = profiles.find((profile) => profile.key === 'default')?.accountId
+  const logins = groupLogins(await readProfiles(options.codexHome))
   let localSamples: Promise<Map<string, UsageSample>> | undefined
   const samples = (): Promise<Map<string, UsageSample>> =>
     (localSamples ??= options.latestSamples({
       sessionsDir: path.join(options.codexHome, 'sessions'),
-      accountIds: profiles.map((profile) => profile.accountId!),
+      wanted: logins.map((login) => login.id),
+      // A session that could belong to more than one login is left out rather than guessed.
+      loginOf: (creator) => {
+        const owners = logins.filter((login) => login.accountId === creator.accountId && (!login.userId || !creator.userId || login.userId === creator.userId))
+        return owners.length === 1 ? owners[0].id : undefined
+      },
       now: options.now
     }))
 
   return Promise.all(
-    profiles.map(async (profile): Promise<Account> => {
+    logins.map(async (login): Promise<Account> => {
+      const [profile] = login.profiles
+      const planType = login.profiles.find((entry) => entry.planType)?.planType
       const base: Account = {
-        id: `codex:${profile.accountId}`,
+        id: login.id,
         provider: 'codex',
-        email: profile.email,
-        plan: profile.planType ? `ChatGPT ${capitalize(profile.planType)}` : undefined,
-        active: profile.accountId === activeId,
+        email: login.profiles.find((entry) => entry.email)?.email,
+        plan: planType ? `ChatGPT ${capitalize(planType)}` : undefined,
+        active: login.system,
         windows: []
       }
       try {
         if (!profile.accessToken) throw new Error('missing token')
-        return { ...base, ...parseUsage(await (options.fetch ?? fetchJson)(USAGE_URL, { Authorization: `Bearer ${profile.accessToken}`, 'ChatGPT-Account-Id': profile.accountId! })) }
+        return { ...base, ...parseUsage(await (options.fetch ?? fetchJson)(USAGE_URL, { Authorization: `Bearer ${profile.accessToken}`, 'ChatGPT-Account-Id': login.accountId })) }
       } catch (error) {
-        const sample = (await samples()).get(profile.accountId!)
+        const sample = (await samples()).get(login.id)
         if (sample) return { ...base, windows: sampleWindows(sample), updatedAt: sample.sampledAt }
         return { ...base, error: isAuthError(error) || !profile.accessToken ? 'Login expired. Sign in to this account with Codex.' : 'Usage unavailable' }
       }
@@ -79,14 +85,4 @@ function sampleWindows(sample: UsageSample): UsageWindow[] {
   return [sample.primary, sample.secondary]
     .filter((window) => window !== undefined)
     .map((window) => ({ label: windowLabel(window.windowMinutes ? window.windowMinutes * 60 : undefined), usedPercent: window.usedPercent, resetsAt: window.resetsAt }))
-}
-
-/** Keeps the first profile per account ID (`default` first); profiles without an ID are dropped. */
-function uniqueAccounts(profiles: Profile[]): Profile[] {
-  const seen = new Set<string>()
-  return profiles.filter((profile) => {
-    if (!profile.accountId || seen.has(profile.accountId)) return false
-    seen.add(profile.accountId)
-    return true
-  })
 }

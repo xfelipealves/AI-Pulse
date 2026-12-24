@@ -54,12 +54,12 @@ describe('createSessionReader', () => {
     expect(samples.get('acct-a')?.primary?.usedPercent).toBe(33)
   })
 
-  it('stops once every requested account has a sample', async () => {
+  it('stops once every wanted login has a sample', async () => {
     const sessions = await tempDir()
     await writeSession(sessions, '2026-10-06', 'new', [metaLine('acct-a'), limitsLine(iso(1), 1)], minutesAgo(1))
     await writeSession(sessions, '2026-10-06', 'older', [metaLine('acct-b'), limitsLine(iso(9), 9)], minutesAgo(9))
 
-    const samples = await createSessionReader().latestSamples({ sessionsDir: sessions, now, accountIds: ['acct-a'] })
+    const samples = await createSessionReader().latestSamples({ sessionsDir: sessions, now, wanted: ['acct-a'] })
 
     expect([...samples.keys()]).toEqual(['acct-a'])
   })

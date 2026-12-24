@@ -1,28 +1,19 @@
 import { access, chmod, copyFile, mkdir, mkdtemp, rename, rm, unlink } from 'node:fs/promises'
 import path from 'node:path'
 import type { ManagedAccount } from '../../shared/types'
-import { readProfile, readProfiles, type Profile } from '../providers/codexProfiles'
+import { groupLogins, readProfile, readProfiles, type CodexLogin } from '../providers/codexProfiles'
 
 /** Codex accounts: `auth.json` (the system login) plus saved profiles in `auth-profiles/`. */
 export async function listCodexAccounts(codexHome: string): Promise<ManagedAccount[]> {
-  const profiles = (await readProfiles(codexHome)).filter((profile) => profile.accountId)
-  const activeId = profiles.find((profile) => profile.key === 'default')?.accountId
-  const groups = new Map<string, Profile[]>()
-  for (const profile of profiles) groups.set(profile.accountId!, [...(groups.get(profile.accountId!) ?? []), profile])
-
-  return [...groups.entries()].map(([accountId, group]) => {
-    const active = accountId === activeId
-    const hasSaved = group.some((profile) => profile.key !== 'default')
-    return {
-      id: `codex:${accountId}`,
-      provider: 'codex',
-      email: group.find((profile) => profile.email)?.email,
-      system: group.some((profile) => profile.key === 'default'),
-      active,
-      canActivate: !active && hasSaved,
-      canRemove: !active && hasSaved
-    }
-  })
+  return groupLogins(await readProfiles(codexHome)).map((login) => ({
+    id: login.id,
+    provider: 'codex',
+    email: login.profiles.find((profile) => profile.email)?.email,
+    system: login.system,
+    active: login.system,
+    canActivate: !login.system,
+    canRemove: !login.system
+  }))
 }
 
 /**
@@ -30,21 +21,25 @@ export async function listCodexAccounts(codexHome: string): Promise<ManagedAccou
  * is saved as a profile first when it has none, so switching never loses an account.
  */
 export async function activateCodexAccount(codexHome: string, id: string): Promise<void> {
-  const profiles = await readProfiles(codexHome)
-  const target = profiles.find((profile) => profile.key !== 'default' && `codex:${profile.accountId}` === id)
-  if (!target) throw new Error('Account not found')
-  const current = profiles.find((profile) => profile.key === 'default')
-  if (current?.accountId && !profiles.some((profile) => profile.key !== 'default' && profile.accountId === current.accountId)) {
-    await saveProfile(codexHome, current.filePath, current.email)
-  }
-  await atomicCopy(target.filePath, path.join(codexHome, 'auth.json'))
+  const logins = groupLogins(await readProfiles(codexHome))
+  const target = findLogin(logins, id)
+  if (target.system) return
+  const current = logins.find((login) => login.system)
+  if (current?.profiles.length === 1) await saveProfile(codexHome, current.profiles[0].filePath, current.profiles[0].email)
+  await atomicCopy(target.profiles[0].filePath, path.join(codexHome, 'auth.json'))
 }
 
 /** Deletes the saved profiles of an account that is not the system login. */
 export async function removeCodexAccount(codexHome: string, id: string): Promise<void> {
-  const profiles = (await readProfiles(codexHome)).filter((profile) => `codex:${profile.accountId}` === id)
-  if (profiles.some((profile) => profile.key === 'default')) throw new Error('The active Codex login cannot be removed here')
-  await Promise.all(profiles.map((profile) => unlink(profile.filePath)))
+  const login = findLogin(groupLogins(await readProfiles(codexHome)), id)
+  if (login.system) throw new Error('The active Codex login cannot be removed here')
+  await Promise.all(login.profiles.map((profile) => unlink(profile.filePath)))
+}
+
+function findLogin(logins: CodexLogin[], id: string): CodexLogin {
+  const login = logins.find((candidate) => candidate.id === id)
+  if (!login) throw new Error('Account not found')
+  return login
 }
 
 /** Temporary `CODEX_HOME` for `codex login`, so the system login is untouched until the result is stored. */
@@ -61,11 +56,11 @@ export async function storeCodexLogin(codexHome: string, loginHome: string): Pro
   try {
     const fresh = await readProfile('login', path.join(loginHome, 'auth.json'))
     if (!fresh?.accountId) throw new Error('Codex did not save a login')
-    const profiles = await readProfiles(codexHome)
-    const matches = profiles.filter((profile) => profile.accountId === fresh.accountId)
-    await Promise.all(matches.map((profile) => atomicCopy(fresh.filePath, profile.filePath)))
-    if (!matches.some((profile) => profile.key !== 'default')) await saveProfile(codexHome, fresh.filePath, fresh.email)
-    return `codex:${fresh.accountId}`
+    const login = groupLogins([...(await readProfiles(codexHome)), fresh]).find((candidate) => candidate.profiles.includes(fresh))!
+    const stored = login.profiles.filter((profile) => profile !== fresh)
+    await Promise.all(stored.map((profile) => atomicCopy(fresh.filePath, profile.filePath)))
+    if (!stored.some((profile) => profile.key !== 'default')) await saveProfile(codexHome, fresh.filePath, fresh.email)
+    return login.id
   } finally {
     await rm(loginHome, { recursive: true, force: true })
   }

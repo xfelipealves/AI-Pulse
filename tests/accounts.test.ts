@@ -4,7 +4,7 @@ import { describe, expect, it } from 'vitest'
 import { findBinary, firstUrl } from '../src/main/accounts/cli'
 import { activateCodexAccount, listCodexAccounts, removeCodexAccount, storeCodexLogin } from '../src/main/accounts/codexAccounts'
 import { claudeConfigDirFor } from '../src/main/accounts/claudeAccounts'
-import { tempDir, writeAuth } from './helpers'
+import { member, tempDir, writeAuth } from './helpers'
 
 async function codexHome(): Promise<string> {
   const home = await tempDir()
@@ -14,6 +14,7 @@ async function codexHome(): Promise<string> {
 }
 
 const accountOf = async (file: string): Promise<string> => JSON.parse(await readFile(file, 'utf8')).tokens.account_id
+const tokenOf = async (file: string): Promise<string> => JSON.parse(await readFile(file, 'utf8')).tokens.access_token
 
 describe('Codex accounts', () => {
   it('lists the system login and saved profiles', async () => {
@@ -53,6 +54,46 @@ describe('Codex accounts', () => {
     await storeCodexLogin(home, again)
     expect((await readdir(path.join(home, 'auth-profiles'))).sort()).toEqual(['a.json', 'loginB.json', 'new.person.json'])
     await expect(readdir(again)).rejects.toThrow()
+  })
+})
+
+describe('Codex logins that share a ChatGPT workspace', () => {
+  async function workspaceHome(): Promise<string> {
+    const home = await tempDir()
+    await writeAuth(path.join(home, 'auth.json'), 'team', member('user-1', 'ada@example.com'), { accessToken: 'ada' })
+    await writeAuth(path.join(home, 'auth-profiles/bo.json'), 'team', member('user-2', 'bo@example.com'), { accessToken: 'bo' })
+    return home
+  }
+
+  it('lists each person', async () => {
+    expect((await listCodexAccounts(await workspaceHome())).map((account) => [account.id, account.email, account.active, account.canRemove])).toEqual([
+      ['codex:team:user-1', 'ada@example.com', true, false],
+      ['codex:team:user-2', 'bo@example.com', false, true]
+    ])
+  })
+
+  it('stores a new person without replacing the others', async () => {
+    const home = await workspaceHome()
+    const login = await tempDir()
+    await writeAuth(path.join(login, 'auth.json'), 'team', member('user-3', 'cy@example.com'), { accessToken: 'cy' })
+
+    expect(await storeCodexLogin(home, login)).toBe('codex:team:user-3')
+
+    expect(await tokenOf(path.join(home, 'auth.json'))).toBe('ada')
+    expect(await tokenOf(path.join(home, 'auth-profiles/bo.json'))).toBe('bo')
+    expect(await tokenOf(path.join(home, 'auth-profiles/cy.json'))).toBe('cy')
+  })
+
+  it('switches and removes only the chosen person', async () => {
+    const home = await workspaceHome()
+
+    await activateCodexAccount(home, 'codex:team:user-2')
+    expect(await tokenOf(path.join(home, 'auth.json'))).toBe('bo')
+    expect(await tokenOf(path.join(home, 'auth-profiles/ada.json'))).toBe('ada')
+
+    await removeCodexAccount(home, 'codex:team:user-1')
+    expect(await readdir(path.join(home, 'auth-profiles'))).toEqual(['bo.json'])
+    await expect(removeCodexAccount(home, 'codex:team:user-1')).rejects.toThrow('Account not found')
   })
 })
 

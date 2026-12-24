@@ -10,14 +10,22 @@ export function idToken(claims: Record<string, unknown>): string {
   return `header.${Buffer.from(JSON.stringify(claims)).toString('base64url')}.signature`
 }
 
-export async function writeAuth(filePath: string, accountId: string | undefined, claims: Record<string, unknown> = {}): Promise<void> {
-  await mkdir(path.dirname(filePath), { recursive: true })
-  const tokens = accountId ? { account_id: accountId, id_token: idToken(claims), access_token: `token-${accountId}` } : {}
-  await writeFile(filePath, JSON.stringify({ last_refresh: '2026-10-01T00:00:00.000Z', tokens }))
+/** ID token claims of one person in a ChatGPT workspace. */
+export function member(userId: string, email: string): Record<string, unknown> {
+  return { email, 'https://api.openai.com/auth': { chatgpt_user_id: userId } }
 }
 
-export function metaLine(accountId?: string): string {
-  return JSON.stringify({ timestamp: '2026-10-06T10:00:00.000Z', type: 'session_meta', payload: { id: 'session', ...(accountId ? { creator_account_id: accountId } : {}) } })
+type AuthOptions = { accessToken?: string; lastRefresh?: string }
+
+export async function writeAuth(filePath: string, accountId: string | undefined, claims: Record<string, unknown> = {}, options: AuthOptions = {}): Promise<void> {
+  await mkdir(path.dirname(filePath), { recursive: true })
+  const tokens = accountId ? { account_id: accountId, id_token: idToken(claims), access_token: options.accessToken ?? `token-${accountId}` } : {}
+  await writeFile(filePath, JSON.stringify({ last_refresh: options.lastRefresh ?? '2026-10-01T00:00:00.000Z', tokens }))
+}
+
+export function metaLine(accountId?: string, userId?: string): string {
+  const creator = { ...(userId ? { creator_user_id: userId } : {}), ...(accountId ? { creator_account_id: accountId } : {}) }
+  return JSON.stringify({ timestamp: '2026-10-06T10:00:00.000Z', type: 'session_meta', payload: { ...creator, id: 'session' } })
 }
 
 export function limitsLine(timestamp: string, primaryUsed: number, secondaryUsed = 10, resetsAt = 1_900_000_000): string {

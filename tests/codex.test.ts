@@ -1,9 +1,9 @@
 import path from 'node:path'
 import { describe, expect, it, vi } from 'vitest'
 import { loadCodex, parseUsage } from '../src/main/providers/codex'
-import type { UsageSample } from '../src/main/providers/codexSessions'
+import { createSessionReader, type UsageSample } from '../src/main/providers/codexSessions'
 import { HttpError } from '../src/main/providers/http'
-import { tempDir, writeAuth } from './helpers'
+import { limitsLine, member, metaLine, tempDir, writeAuth, writeSession } from './helpers'
 
 const usageBody = (primary: number, secondary: number) => ({
   email: 'live@example.com',
@@ -40,7 +40,7 @@ describe('loadCodex', () => {
 
   it('falls back to local session limits when a saved token is rejected', async () => {
     const sample: UsageSample = { sampledAt: '2026-10-06T10:00:00.000Z', primary: { usedPercent: 42, windowMinutes: 300 } }
-    const latestSamples = vi.fn(async () => new Map([['acct-b', sample]]))
+    const latestSamples = vi.fn(async () => new Map([['codex:acct-b', sample]]))
     const fetch = vi.fn(async (_url: string, headers: Record<string, string>) => {
       if (headers['ChatGPT-Account-Id'] === 'acct-b') throw new HttpError(401)
       return usageBody(5, 5)
@@ -50,6 +50,35 @@ describe('loadCodex', () => {
 
     expect(other).toMatchObject({ email: 'b@example.com', windows: [{ label: '5h', usedPercent: 42 }], updatedAt: sample.sampledAt })
     expect(other.error).toBeUndefined()
+  })
+
+  it('uses the most recently renewed profile of a login that is not active', async () => {
+    const home = await codexHome()
+    await writeAuth(path.join(home, 'auth-profiles/zz-renewed.json'), 'acct-b', { email: 'b@example.com' }, { accessToken: 'renewed', lastRefresh: '2026-10-05T00:00:00.000Z' })
+    const fetch = vi.fn(async () => usageBody(1, 1))
+
+    await loadCodex({ codexHome: home, latestSamples: async () => new Map(), fetch })
+
+    expect(fetch).toHaveBeenCalledWith(expect.any(String), { Authorization: 'Bearer renewed', 'ChatGPT-Account-Id': 'acct-b' })
+  })
+
+  it('shows every person in a shared workspace, each with their own local limits', async () => {
+    const home = await tempDir()
+    const now = Date.parse('2026-10-06T12:00:00.000Z')
+    await writeAuth(path.join(home, 'auth.json'), 'team', member('user-1', 'ada@example.com'))
+    await writeAuth(path.join(home, 'auth-profiles/bo.json'), 'team', member('user-2', 'bo@example.com'))
+    const session = (name: string, userId: string | undefined, used: number, minute: string) =>
+      writeSession(path.join(home, 'sessions'), '2026-10-06', name, [metaLine('team', userId), limitsLine(`2026-10-06T11:${minute}:00.000Z`, used)], new Date(`2026-10-06T11:${minute}:00.000Z`))
+    await session('ada', 'user-1', 71, '10')
+    await session('bo', 'user-2', 22, '20')
+    await session('unknown', undefined, 99, '50')
+
+    const accounts = await loadCodex({ codexHome: home, latestSamples: createSessionReader().latestSamples, fetch: async () => Promise.reject(new HttpError(401)), now: () => now })
+
+    expect(accounts.map((account) => [account.id, account.email, account.active, account.windows[0].usedPercent])).toEqual([
+      ['codex:team:user-1', 'ada@example.com', true, 71],
+      ['codex:team:user-2', 'bo@example.com', false, 22]
+    ])
   })
 
   it('reports an expired login when there is neither live nor local data', async () => {
