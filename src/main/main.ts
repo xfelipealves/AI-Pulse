@@ -18,6 +18,7 @@ import { loadMiniMax } from './providers/minimax'
 import { loadOpenCode } from './providers/opencode'
 import { createSettingsStore, DEFAULT_SETTINGS } from './settings'
 import { buildSnapshot, menuBarTitle, type Loader } from './snapshot'
+import { TRAY_ICON } from './trayIcon'
 import { POPUP_SIZE, belowTray, centered } from './windowPosition'
 
 app.setName('AI Pulse')
@@ -225,10 +226,8 @@ function registerIpc(): void {
 
 /** Monochrome template image, so macOS tints it for light and dark menu bars. */
 function trayIcon(): Electron.NativeImage {
-  const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="36" height="36" viewBox="0 0 32 32">
-    <path d="M3 18h6l3-8 5 14 3-9 2 3h7" fill="none" stroke="#000" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/>
-  </svg>`
-  const image = nativeImage.createFromDataURL(`data:image/svg+xml;base64,${Buffer.from(svg).toString('base64')}`).resize({ width: 18, height: 18 })
+  const image = nativeImage.createEmpty()
+  for (const representation of TRAY_ICON) image.addRepresentation(representation)
   image.setTemplateImage(true)
   return image
 }
