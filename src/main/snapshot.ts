@@ -5,17 +5,27 @@ export type Loader = () => Promise<Account[]>
 
 /**
  * Loads every provider. A provider that throws contributes no accounts, and an account
- * whose live request failed transiently keeps the values from the previous snapshot.
+ * whose live request failed keeps the newest values known, marked with their age.
  */
 export async function buildSnapshot(loaders: Loader[], previous: Snapshot | undefined, now: () => number = Date.now): Promise<Snapshot> {
   const results = await Promise.all(loaders.map((load) => load().catch((): Account[] => [])))
-  const previousById = new Map(previous?.accounts.map((account) => [account.id, account]))
-  const accounts = results.flat().map((account) => {
-    const last = previousById.get(account.id)
-    return account.error === 'Usage unavailable' && last && last.windows.length > 0 ? { ...account, windows: last.windows, error: undefined } : account
-  })
+  const previousById = new Map(previous?.accounts.map((account) => [account.id, { ...account, updatedAt: account.updatedAt ?? previous.generatedAt }]))
+  const accounts = results.flat().map((account) => newestValues(account, previousById.get(account.id)))
   accounts.sort((left, right) => PROVIDERS.indexOf(left.provider) - PROVIDERS.indexOf(right.provider) || Number(right.active) - Number(left.active))
   return { generatedAt: new Date(now()).toISOString(), accounts }
+}
+
+function newestValues(account: Account, last: (Account & { updatedAt: string }) | undefined): Account {
+  if (!last || last.windows.length === 0 || !samePerson(account, last)) return account
+  const failed = account.error === 'Usage unavailable'
+  const older = account.updatedAt !== undefined && Date.parse(account.updatedAt) < Date.parse(last.updatedAt)
+  if (!failed && !older) return account
+  return { ...account, email: account.email ?? last.email, plan: account.plan ?? last.plan, windows: last.windows, updatedAt: last.updatedAt, local: last.local, error: undefined }
+}
+
+/** Some IDs name a place (`claude:system`, `cursor`), so another person may have signed in there since. */
+function samePerson(left: Account, right: Account): boolean {
+  return !left.email || !right.email || left.email.toLowerCase() === right.email.toLowerCase()
 }
 
 /** Menu bar text: the first window of each chosen provider's active account, e.g. `Codex 80% · Claude 6%`. */

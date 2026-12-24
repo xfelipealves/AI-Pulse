@@ -48,7 +48,7 @@ describe('loadCodex', () => {
 
     const [, other] = await loadCodex({ codexHome: await codexHome(), latestSamples, fetch })
 
-    expect(other).toMatchObject({ email: 'b@example.com', windows: [{ label: '5h', usedPercent: 42 }], updatedAt: sample.sampledAt })
+    expect(other).toMatchObject({ email: 'b@example.com', windows: [{ label: '5h', usedPercent: 42 }], updatedAt: sample.sampledAt, local: true })
     expect(other.error).toBeUndefined()
   })
 
