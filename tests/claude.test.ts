@@ -88,6 +88,17 @@ describe('loadClaude', () => {
     expect((await loadClaude({ ...options, fetch: async () => Promise.reject(new HttpError(429)) }))[0].error).toBe('Usage unavailable')
   })
 
+  it('does not take an unreadable Keychain for an expired or missing login', async () => {
+    const { home, managedRoot } = await setup()
+    await addManaged(managedRoot, 'account-a', 'work@example.com')
+    const readLocked = async (): Promise<string> => Promise.reject(new Error('locked'))
+    const options = { home, managedRoot, fetch: async () => usage(1), now: () => NOW, userAgent: async () => 'ua' }
+
+    await expect(loadClaude({ ...options, readKeychain: readLocked, readCredentialsFile: async () => undefined })).rejects.toThrow('locked')
+    const [system] = await loadClaude({ ...options, managedRoot: '/nowhere', readKeychain: readLocked, readCredentialsFile: async () => credentials('file-token') })
+    expect(system.windows).toHaveLength(2)
+  })
+
   it('falls back to the credentials file and returns nothing without any login', async () => {
     const { home, managedRoot } = await setup()
     const fetch = vi.fn(async () => usage(1))

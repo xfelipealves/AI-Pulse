@@ -1,16 +1,21 @@
 import { describe, expect, it } from 'vitest'
 import type { Account, Snapshot } from '../src/shared/types'
-import { buildSnapshot, menuBarTitle } from '../src/main/snapshot'
+import { buildSnapshot, menuBarTitle, type Loader } from '../src/main/snapshot'
 
 const account = (overrides: Partial<Account>): Account => ({ id: 'x', provider: 'codex', active: true, windows: [], ...overrides })
 const window = (usedPercent: number) => ({ label: '5h', usedPercent })
+const loader = (load: Loader['load'], provider: Loader['provider'] = 'codex'): Loader => ({ provider, load })
 const minutes = (count: number): number => count * 60_000
 const at = (minute: number): string => new Date(minutes(minute)).toISOString()
 
 describe('buildSnapshot', () => {
   it('orders accounts by provider, active first, and survives a failing provider', async () => {
     const snapshot = await buildSnapshot(
-      [async () => [account({ id: 'claude', provider: 'claude' })], async () => Promise.reject(new Error('boom')), async () => [account({ id: 'codex:b', active: false }), account({ id: 'codex:a' })]],
+      [
+        loader(async () => [account({ id: 'claude', provider: 'claude' })], 'claude'),
+        loader(async () => Promise.reject(new Error('boom')), 'cursor'),
+        loader(async () => [account({ id: 'codex:b', active: false }), account({ id: 'codex:a' })])
+      ],
       undefined,
       () => 0
     )
@@ -29,8 +34,8 @@ describe('buildSnapshot', () => {
       account({ id: 'codex:a', error: 'Login expired. Sign in to this account with Codex.' })
     ]
 
-    const next = await buildSnapshot([load], previous, () => minutes(1))
-    const later = await buildSnapshot([load], next, () => minutes(180))
+    const next = await buildSnapshot([loader(load)], previous, () => minutes(1))
+    const later = await buildSnapshot([loader(load)], next, () => minutes(180))
 
     for (const snapshot of [next, later]) {
       expect(snapshot.accounts.find((entry) => entry.id === 'claude')).toEqual(
@@ -40,21 +45,30 @@ describe('buildSnapshot', () => {
     }
   })
 
+  it('keeps the accounts of a provider that throws, and only those', async () => {
+    const claude = account({ id: 'claude:system', provider: 'claude', windows: [window(30)] })
+    const previous: Snapshot = { generatedAt: at(0), accounts: [claude, account({ windows: [window(50)] })] }
+
+    const next = await buildSnapshot([loader(async () => Promise.reject(new Error('keychain')), 'claude'), loader(async () => [])], previous)
+
+    expect(next.accounts).toEqual([{ ...claude, updatedAt: at(0) }])
+  })
+
   it('clears the age once live values are back', async () => {
     const previous: Snapshot = { generatedAt: at(9), accounts: [account({ windows: [window(30)], updatedAt: at(0) })] }
-    const next = await buildSnapshot([async () => [account({ windows: [window(31)] })]], previous, () => minutes(10))
+    const next = await buildSnapshot([loader(async () => [account({ windows: [window(31)] })])], previous, () => minutes(10))
     expect(next.accounts[0]).toEqual(account({ windows: [window(31)] }))
   })
 
   it('never shows the values of whoever was signed in before', async () => {
     const previous: Snapshot = { generatedAt: at(0), accounts: [account({ id: 'claude:system', provider: 'claude', email: 'ada@example.com', windows: [window(91)] })] }
-    const next = await buildSnapshot([async () => [account({ id: 'claude:system', provider: 'claude', email: 'bo@example.com', error: 'Usage unavailable' })]], previous)
+    const next = await buildSnapshot([loader(async () => [account({ id: 'claude:system', provider: 'claude', email: 'bo@example.com', error: 'Usage unavailable' })])], previous)
     expect(next.accounts[0]).toMatchObject({ windows: [], error: 'Usage unavailable' })
   })
 
   it('prefers recent live values over older local ones, and newer local ones over old live values', async () => {
     const live: Snapshot = { generatedAt: at(60), accounts: [account({ windows: [window(88)] })] }
-    const local = (minute: number) => async () => [account({ windows: [window(12)], updatedAt: at(minute), local: true })]
+    const local = (minute: number) => loader(async () => [account({ windows: [window(12)], updatedAt: at(minute), local: true })])
 
     expect((await buildSnapshot([local(5)], live)).accounts[0]).toMatchObject({ windows: [window(88)], updatedAt: at(60), local: undefined })
     expect((await buildSnapshot([local(61)], live)).accounts[0]).toMatchObject({ windows: [window(12)], updatedAt: at(61), local: true })

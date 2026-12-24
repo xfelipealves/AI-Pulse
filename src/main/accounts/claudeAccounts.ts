@@ -11,8 +11,10 @@ import { listClaudeLogins } from '../providers/claude'
  */
 export async function listClaudeAccounts(home: string, managedRoot: string, keychain: KeychainReader = readKeychain): Promise<ManagedAccount[]> {
   const logins = await listClaudeLogins(home, managedRoot)
+  // An unreadable Keychain does not hide a login that may be there.
+  const hasToken = (service: string): Promise<boolean> => keychain(service).then(Boolean, () => true)
   // A managed login with neither an email nor a token is still signing in, or never finished.
-  const finished = await Promise.all(logins.map(async (login) => !login.configDir || Boolean(login.email) || Boolean(await keychain(login.keychainService))))
+  const finished = await Promise.all(logins.map(async (login) => !login.configDir || Boolean(login.email) || (await hasToken(login.keychainService))))
   return logins
     .filter((_, index) => finished[index])
     .map((login) => ({

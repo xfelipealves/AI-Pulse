@@ -1,10 +1,11 @@
-import { mkdir, readFile, readdir, writeFile } from 'node:fs/promises'
+import { chmod, mkdir, readFile, readdir, writeFile } from 'node:fs/promises'
 import path from 'node:path'
 import { describe, expect, it } from 'vitest'
 import { findBinary, firstUrl } from '../src/main/accounts/cli'
 import { activateCodexAccount, listCodexAccounts, removeCodexAccount, storeCodexLogin } from '../src/main/accounts/codexAccounts'
 import { claudeConfigDirFor, listClaudeAccounts } from '../src/main/accounts/claudeAccounts'
 import { keychainServiceFor } from '../src/main/providers/claude'
+import { readKeychain } from '../src/main/providers/keychain'
 import { member, tempDir, writeAuth } from './helpers'
 
 async function codexHome(): Promise<string> {
@@ -157,6 +158,21 @@ describe('Claude accounts', () => {
       ['claude:with-email', 'work@example.com'],
       ['claude:with-token', undefined]
     ])
+  })
+})
+
+describe('readKeychain', () => {
+  async function fakeSecurity(script: string): Promise<string> {
+    const file = path.join(await tempDir(), 'security')
+    await writeFile(file, `#!/bin/sh\n${script}\n`)
+    await chmod(file, 0o755)
+    return file
+  }
+
+  it('tells a missing item from a Keychain that could not be read', async () => {
+    expect(await readKeychain('service', await fakeSecurity('echo "$3"'))).toBe('service')
+    expect(await readKeychain('service', await fakeSecurity('exit 44'))).toBeUndefined()
+    await expect(readKeychain('service', await fakeSecurity('echo invented-secret; exit 36'))).rejects.toThrow(/^The Keychain could not be read$/)
   })
 })
 
