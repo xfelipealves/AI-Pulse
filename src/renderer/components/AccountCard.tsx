@@ -28,6 +28,7 @@ export function AccountCard({ account, now, showActive }: { account: Account; no
         </div>
       ) : null}
 
+      {account.windows.length === 0 && !account.error ? <p className="cardNote">{`${PROVIDER_NAMES[account.provider]} reported no usage limits for this account.`}</p> : null}
       {account.updatedAt ? <p className="cardNote">{`${account.local ? 'From local Codex data,' : "Couldn't refresh. Last updated"} ${relativeTime(account.updatedAt, now)}`}</p> : null}
     </article>
   )
