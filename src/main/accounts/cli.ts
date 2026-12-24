@@ -1,15 +1,28 @@
 import { spawn } from 'node:child_process'
-import { existsSync } from 'node:fs'
+import { existsSync, readdirSync } from 'node:fs'
 import { homedir } from 'node:os'
 import path from 'node:path'
 
 /**
- * Apps opened from Finder get a minimal PATH, so add the places CLIs are usually installed.
- * Spawned CLIs also need it, since some are Node scripts.
+ * Apps opened from Finder get a minimal PATH, so add the places CLIs are usually installed,
+ * including Node version managers. Spawned CLIs also need it, since some are Node scripts.
  */
 export function augmentedPath(env: NodeJS.ProcessEnv = process.env, home = homedir()): string {
-  const extra = ['/opt/homebrew/bin', '/usr/local/bin', path.join(home, '.local/bin'), path.join(home, '.npm-global/bin'), path.join(home, '.bun/bin'), '/usr/bin', '/bin']
+  const inHome = ['.local/bin', '.npm-global/bin', '.bun/bin', '.volta/bin', 'Library/pnpm', '.local/share/mise/shims', '.asdf/shims'].map((directory) => path.join(home, directory))
+  const extra = ['/opt/homebrew/bin', '/usr/local/bin', ...inHome, ...nvmDirectories(home), '/usr/bin', '/bin']
   return [...new Set([...(env.PATH ?? '').split(path.delimiter).filter(Boolean), ...extra])].join(path.delimiter)
+}
+
+/** nvm keeps global packages per Node version; the newest comes first. */
+function nvmDirectories(home: string): string[] {
+  const versions = path.join(home, '.nvm/versions/node')
+  try {
+    return readdirSync(versions)
+      .sort((left, right) => right.localeCompare(left, 'en', { numeric: true }))
+      .map((version) => path.join(versions, version, 'bin'))
+  } catch {
+    return []
+  }
 }
 
 export function findBinary(name: string, searchPath = augmentedPath(), exists: (file: string) => boolean = existsSync): string | undefined {
