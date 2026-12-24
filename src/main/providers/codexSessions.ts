@@ -116,13 +116,18 @@ export async function readSessionFile(filePath: string, headBytes: number, tailB
 }
 
 type RawWindow = { used_percent?: unknown; window_minutes?: unknown; resets_at?: unknown }
+type RawLimits = { limit_id?: unknown; primary?: RawWindow; secondary?: RawWindow; plan_type?: unknown }
+
+/** The plan's own limits. Codex also records separate limits of some models under other IDs. */
+const PLAN_LIMIT_ID = 'codex'
 
 export function parseSampleLine(line: string): UsageSample | undefined {
   if (!line.includes('"rate_limits"')) return undefined
   try {
-    const event = JSON.parse(line) as { timestamp?: unknown; payload?: { rate_limits?: { primary?: RawWindow; secondary?: RawWindow; plan_type?: unknown } } }
+    const event = JSON.parse(line) as { timestamp?: unknown; payload?: { rate_limits?: RawLimits } }
     const limits = event.payload?.rate_limits
     if (!limits || typeof event.timestamp !== 'string' || Number.isNaN(Date.parse(event.timestamp))) return undefined
+    if (typeof limits.limit_id === 'string' && limits.limit_id !== PLAN_LIMIT_ID) return undefined
     const primary = parseWindow(limits.primary)
     const secondary = parseWindow(limits.secondary)
     if (!primary && !secondary) return undefined
