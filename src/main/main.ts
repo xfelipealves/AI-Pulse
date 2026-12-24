@@ -1,5 +1,5 @@
 import { BrowserWindow, Menu, Tray, app, ipcMain, nativeImage, safeStorage, screen, shell } from 'electron'
-import { homedir } from 'node:os'
+import { homedir, tmpdir } from 'node:os'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { CHANNELS } from '../shared/ipc'
@@ -7,7 +7,7 @@ import { PROVIDERS, type ProviderId, type SecretKey, type Settings, type Setting
 import { augmentedPath } from './accounts/cli'
 import { createAccountManager } from './accounts/manager'
 import { createActivityWatcher } from './activity'
-import { DEMO_MANAGED_ACCOUNTS, demoLoaders } from './demo'
+import { DEMO_MANAGED_ACCOUNTS, demoLoaders, foldersFor } from './demo'
 import { keepOnOwnPage } from './links'
 import { createPoller } from './poller'
 import { loadClaude } from './providers/claude'
@@ -25,14 +25,13 @@ import { POPUP_SIZE, belowTray, centered } from './windowPosition'
 app.setName('AI Pulse')
 process.env.PATH = augmentedPath()
 
-/** `AI_PULSE_DEMO=1` shows fictional accounts and never touches real settings; `AI_PULSE_CAPTURE=<dir>` also saves screenshots and quits. */
+/** `AI_PULSE_DEMO=1` shows fictional accounts and never touches real settings or API keys; `AI_PULSE_CAPTURE=<dir>` also saves screenshots and quits. */
 const DEMO = process.env.AI_PULSE_DEMO === '1'
 const CAPTURE_DIR = process.env.AI_PULSE_CAPTURE
 
 const here = path.dirname(fileURLToPath(import.meta.url))
-const home = homedir()
+const { home, dataDir } = foldersFor(DEMO, { home: homedir(), dataDir: app.getPath('userData') }, tmpdir())
 const codexHome = path.join(home, '.codex')
-const dataDir = app.getPath('userData')
 const sessions = createSessionReader()
 const store = createSettingsStore(dataDir, {
   encrypt: (plain) => safeStorage.encryptString(plain).toString('base64'),
