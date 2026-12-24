@@ -108,7 +108,8 @@ describe('withBackoff', () => {
 
 describe('response helpers', () => {
   it('names windows by their length', () => {
-    expect([18_000, 604_800, 2_592_000, 5_400, undefined].map(windowLabel)).toEqual(['5h', 'Weekly', '30d', '90m', 'Limit'])
+    expect([18_000, 604_800, 2_592_000, 21_600, 5_400, undefined].map(windowLabel)).toEqual(['5h', 'Weekly', '30d', '6h', '90m', 'Limit'])
+    expect([299 * 60, 10_079 * 60].map(windowLabel)).toEqual(['5h', 'Weekly'])
   })
 
   it('accepts only finite percentages, within 0 to 100', () => {
