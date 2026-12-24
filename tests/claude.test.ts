@@ -14,16 +14,16 @@ const usage = (fiveHour: number) => ({
   seven_day_opus: null
 })
 
-async function setup(): Promise<{ home: string; managedRoot: string }> {
+async function setup(organizationUuid?: string): Promise<{ home: string; managedRoot: string }> {
   const home = await tempDir()
-  await writeFile(path.join(home, '.claude.json'), JSON.stringify({ oauthAccount: { emailAddress: 'me@example.com' } }))
+  await writeFile(path.join(home, '.claude.json'), JSON.stringify({ oauthAccount: { emailAddress: 'me@example.com', organizationUuid } }))
   return { home, managedRoot: path.join(home, 'managed') }
 }
 
-async function addManaged(managedRoot: string, name: string, email: string): Promise<string> {
+async function addManaged(managedRoot: string, name: string, email: string, organizationUuid?: string): Promise<string> {
   const directory = path.join(managedRoot, name)
   await mkdir(directory, { recursive: true })
-  await writeFile(path.join(directory, '.claude.json'), JSON.stringify({ oauthAccount: { emailAddress: email } }))
+  await writeFile(path.join(directory, '.claude.json'), JSON.stringify({ oauthAccount: { emailAddress: email, organizationUuid } }))
   return directory
 }
 
@@ -62,7 +62,17 @@ describe('loadClaude', () => {
     const accounts = await loadClaude({ home, managedRoot, readKeychain: async (service) => (service === 'Claude Code-credentials' ? credentials('t', NOW - 1) : undefined), fetch, now: () => NOW })
 
     expect(fetch).not.toHaveBeenCalled()
-    expect(accounts.map((account) => account.error)).toEqual(['Session expired. Re-authenticate this account.', 'Session expired. Re-authenticate this account.'])
+    expect(accounts.map((account) => account.error)).toEqual(['Session expired. Open Claude Code to renew it.', 'Session expired. Re-authenticate this account.'])
+  })
+
+  it('shows one email in two organizations as two accounts, but not the same login twice', async () => {
+    const { home, managedRoot } = await setup('org-personal')
+    await addManaged(managedRoot, 'account-same', 'me@example.com', 'org-personal')
+    await addManaged(managedRoot, 'account-team', 'me@example.com', 'org-team')
+
+    const accounts = await loadClaude({ home, managedRoot, readKeychain: async () => credentials('t'), fetch: async () => usage(1), now: () => NOW, userAgent: async () => 'ua' })
+
+    expect(accounts.map((account) => account.id)).toEqual(['claude:system', 'claude:account-team'])
   })
 
   it('does not show a login that has not finished signing in', async () => {
