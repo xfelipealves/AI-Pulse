@@ -1,7 +1,7 @@
-import { access, chmod, copyFile, mkdir, mkdtemp, rename, rm, unlink } from 'node:fs/promises'
+import { access, chmod, copyFile, mkdir, mkdtemp, readFile, rename, rm, unlink } from 'node:fs/promises'
 import path from 'node:path'
 import type { ManagedAccount } from '../../shared/types'
-import { groupLogins, readProfile, readProfiles, type CodexLogin } from '../providers/codexProfiles'
+import { groupLogins, readProfile, readProfiles, type CodexLogin, type Profile } from '../providers/codexProfiles'
 
 /** Codex accounts: `auth.json` (the system login) plus saved profiles in `auth-profiles/`. */
 export async function listCodexAccounts(codexHome: string): Promise<ManagedAccount[]> {
@@ -18,15 +18,33 @@ export async function listCodexAccounts(codexHome: string): Promise<ManagedAccou
 
 /**
  * Makes a saved profile the system login by copying it to `auth.json`. The current login
- * is saved as a profile first when it has none, so switching never loses an account.
+ * is saved first, so switching never loses an account.
  */
 export async function activateCodexAccount(codexHome: string, id: string): Promise<void> {
-  const logins = groupLogins(await readProfiles(codexHome))
+  const profiles = await readProfiles(codexHome)
+  const logins = groupLogins(profiles)
   const target = findLogin(logins, id)
   if (target.system) return
   const current = logins.find((login) => login.system)
-  if (current?.profiles.length === 1) await saveProfile(codexHome, current.profiles[0].filePath, current.profiles[0].email)
+  if (current) await saveCurrentLogin(codexHome, current)
+  else await saveOtherLogin(codexHome, profiles)
   await atomicCopy(target.profiles[0].filePath, path.join(codexHome, 'auth.json'))
+}
+
+/**
+ * Codex renews tokens in `auth.json` only, and a renewal makes the older refresh token useless.
+ * So the saved profiles of the current login are brought up to date, not just created once.
+ */
+async function saveCurrentLogin(codexHome: string, { profiles: [current, ...saved] }: CodexLogin): Promise<void> {
+  if (saved.length === 0) return saveProfile(codexHome, current.filePath, current.email)
+  const outdated = saved.filter((profile) => !(Date.parse(profile.lastRefresh ?? '') > Date.parse(current.lastRefresh ?? '')))
+  await Promise.all(outdated.map((profile) => atomicCopy(current.filePath, profile.filePath)))
+}
+
+/** An API key login has no account to list or switch back to, but replacing `auth.json` would erase the key. */
+async function saveOtherLogin(codexHome: string, profiles: Profile[]): Promise<void> {
+  const [current, ...saved] = await Promise.all(profiles.filter((profile) => !profile.accountId).map((profile) => readFile(profile.filePath, 'utf8').then((content) => ({ ...profile, content }))))
+  if (current?.key === 'default' && !saved.some((profile) => profile.content === current.content)) await saveProfile(codexHome, current.filePath, 'api-key')
 }
 
 /** Deletes the saved profiles of an account that is not the system login. */

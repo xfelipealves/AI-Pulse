@@ -87,12 +87,12 @@ npm run package:mac    # build dist/mac-arm64/AI Pulse.app, a .dmg and a .zip
 
 ### Accounts
 
-| Action              | Codex                                                                   | Claude Code                                                                      |
-| ------------------- | ----------------------------------------------------------------------- | -------------------------------------------------------------------------------- |
-| **Add account**     | Runs `codex login`; the login is saved to `~/.codex/auth-profiles/`     | Runs `claude auth login` in its own `CLAUDE_CONFIG_DIR`; paste the browser code  |
-| **Re-authenticate** | Signs in again and updates the saved profile                            | Signs in again in the same config directory                                      |
-| **Use**             | Makes a saved profile the active login (the current one is saved first) | Not offered — Claude rotates refresh tokens, so copies would sign each other out |
-| **Remove**          | Deletes the saved profile (never the active login)                      | Deletes the added login and its Keychain item                                    |
+| Action              | Codex                                                                                                                            | Claude Code                                                                      |
+| ------------------- | -------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------- |
+| **Add account**     | Runs `codex login`; the login is saved to `~/.codex/auth-profiles/`                                                              | Runs `claude auth login` in its own `CLAUDE_CONFIG_DIR`; paste the browser code  |
+| **Re-authenticate** | Signs in again and updates the saved profile                                                                                     | Signs in again in the same config directory                                      |
+| **Use**             | Makes a saved profile the active login. The current one is saved first; an API key login is kept as `auth-profiles/api-key.json` | Not offered — Claude rotates refresh tokens, so copies would sign each other out |
+| **Remove**          | Deletes the saved profile (never the active login)                                                                               | Deletes the added login and its Keychain item                                    |
 
 ## How it works
 

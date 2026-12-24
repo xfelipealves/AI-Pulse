@@ -34,6 +34,43 @@ describe('Codex accounts', () => {
     expect(await accountOf(path.join(home, 'auth-profiles/a.json'))).toBe('acct-a')
   })
 
+  it('updates the saved profile of the current login, because Codex renews tokens in auth.json only', async () => {
+    const home = await codexHome()
+    const saved = path.join(home, 'auth-profiles/a.json')
+    await writeAuth(saved, 'acct-a', { email: 'a@example.com' }, { accessToken: 'before-renewal', lastRefresh: '2026-10-01T00:00:00.000Z' })
+    await writeAuth(path.join(home, 'auth.json'), 'acct-a', { email: 'a@example.com' }, { accessToken: 'renewed', lastRefresh: '2026-10-05T00:00:00.000Z' })
+
+    await activateCodexAccount(home, 'codex:acct-b')
+    expect(await tokenOf(saved)).toBe('renewed')
+
+    await activateCodexAccount(home, 'codex:acct-a')
+    expect(await tokenOf(path.join(home, 'auth.json'))).toBe('renewed')
+    expect((await readdir(path.join(home, 'auth-profiles'))).sort()).toEqual(['a.json', 'loginB.json'])
+  })
+
+  it('does not replace a saved profile that is newer than the current login', async () => {
+    const home = await codexHome()
+    const saved = path.join(home, 'auth-profiles/a.json')
+    await writeAuth(saved, 'acct-a', {}, { accessToken: 'signed-in-again', lastRefresh: '2026-10-09T00:00:00.000Z' })
+
+    await activateCodexAccount(home, 'codex:acct-b')
+
+    expect(await tokenOf(saved)).toBe('signed-in-again')
+  })
+
+  it('keeps an API key login once when switching away from it', async () => {
+    const home = await codexHome()
+    const apiKeyLogin = JSON.stringify({ OPENAI_API_KEY: 'invented-key', tokens: null })
+    for (let round = 0; round < 2; round++) {
+      await writeFile(path.join(home, 'auth.json'), apiKeyLogin)
+      await activateCodexAccount(home, 'codex:acct-b')
+    }
+
+    expect(await readFile(path.join(home, 'auth-profiles/api-key.json'), 'utf8')).toBe(apiKeyLogin)
+    expect((await readdir(path.join(home, 'auth-profiles'))).sort()).toEqual(['api-key.json', 'loginB.json'])
+    expect((await listCodexAccounts(home)).map((account) => account.id)).toEqual(['codex:acct-b'])
+  })
+
   it('removes saved profiles but never the active login', async () => {
     const home = await codexHome()
     await expect(removeCodexAccount(home, 'codex:acct-a')).rejects.toThrow(/cannot be removed/)
