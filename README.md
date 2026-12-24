@@ -102,6 +102,7 @@ src/
 │   ├── providers/        one module per provider → accounts with usage windows
 │   ├── accounts/         sign-in flows, switching and removal
 │   ├── poller.ts         refresh schedule (interval + file activity, never overlapping)
+│   ├── activity.ts       watches the folders Codex and Claude Code write to
 │   ├── snapshot.ts       merges providers, builds the menu bar text
 │   └── settings.ts       settings + encrypted API keys
 ├── preload/              sandboxed, typed IPC bridge
