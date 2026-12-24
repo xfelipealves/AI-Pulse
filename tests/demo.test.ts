@@ -5,7 +5,7 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { foldersFor, type Folders } from '../src/main/demo'
 import { createSettingsStore } from '../src/main/settings'
 
-const plain = { encrypt: (value: string) => value, decrypt: (value: string) => value }
+const plain = { encrypt: async (value: string) => value, decrypt: async (value: string) => value }
 let root: string
 let real: Folders
 

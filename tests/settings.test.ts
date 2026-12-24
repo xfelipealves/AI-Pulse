@@ -4,7 +4,7 @@ import { describe, expect, it } from 'vitest'
 import { DEFAULT_SETTINGS, createSettingsStore, normalizeSettings } from '../src/main/settings'
 import { tempDir } from './helpers'
 
-const cipher = { encrypt: (plain: string) => Buffer.from(`x${plain}`).toString('base64'), decrypt: (encoded: string) => Buffer.from(encoded, 'base64').toString().slice(1) }
+const cipher = { encrypt: async (plain: string) => Buffer.from(`x${plain}`).toString('base64'), decrypt: async (encoded: string) => Buffer.from(encoded, 'base64').toString().slice(1) }
 
 describe('settings', () => {
   it('fills defaults and ignores unexpected values', () => {
@@ -45,7 +45,7 @@ describe('settings', () => {
   it('keeps working after a change fails, and keeps the other keys', async () => {
     const store = createSettingsStore(await tempDir(), {
       ...cipher,
-      encrypt: (plain) => {
+      encrypt: async (plain) => {
         if (plain === 'refused') throw new Error('Keychain denied')
         return cipher.encrypt(plain)
       }
