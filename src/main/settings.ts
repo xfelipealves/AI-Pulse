@@ -44,6 +44,14 @@ export function createSettingsStore(directory: string, cipher: Cipher) {
   const settingsPath = path.join(directory, 'settings.json')
   const secretsPath = path.join(directory, 'secrets.json')
 
+  /** Changes run one at a time: they share a temporary file, and secrets are read, changed and written back. */
+  let lastChange: Promise<unknown> = Promise.resolve()
+  function inOrder<T>(change: () => Promise<T>): Promise<T> {
+    const result = lastChange.then(change)
+    lastChange = result.catch(() => undefined)
+    return result
+  }
+
   async function readJson(filePath: string): Promise<unknown> {
     try {
       return JSON.parse(await readFile(filePath, 'utf8'))
@@ -70,7 +78,7 @@ export function createSettingsStore(directory: string, cipher: Cipher) {
     },
     async save(settings: Settings): Promise<Settings> {
       const normalized = normalizeSettings(settings)
-      await writeJson(settingsPath, normalized)
+      await inOrder(() => writeJson(settingsPath, normalized))
       return normalized
     },
     async secret(key: SecretKey): Promise<string | undefined> {
@@ -83,11 +91,13 @@ export function createSettingsStore(directory: string, cipher: Cipher) {
       }
     },
     async setSecret(key: SecretKey, value: string | null): Promise<void> {
-      const secrets = await readSecrets()
-      const trimmed = value?.trim()
-      if (trimmed) secrets[key] = cipher.encrypt(trimmed)
-      else delete secrets[key]
-      await writeJson(secretsPath, secrets)
+      await inOrder(async () => {
+        const secrets = await readSecrets()
+        const trimmed = value?.trim()
+        if (trimmed) secrets[key] = cipher.encrypt(trimmed)
+        else delete secrets[key]
+        await writeJson(secretsPath, secrets)
+      })
     },
     async secretPresence(): Promise<Record<SecretKey, boolean>> {
       const secrets = await readSecrets()

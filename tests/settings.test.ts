@@ -31,4 +31,30 @@ describe('settings', () => {
     await store.setSecret('minimaxApiKey', null)
     expect(await store.secret('minimaxApiKey')).toBeUndefined()
   })
+
+  it('applies changes made at the same time in order, without losing any', async () => {
+    const store = createSettingsStore(await tempDir(), cipher)
+
+    await Promise.all([30, 300, 60, 120].map((refreshSeconds) => store.save({ ...DEFAULT_SETTINGS, refreshSeconds })))
+    await Promise.all([store.setSecret('opencodeApiKey', 'one'), store.setSecret('minimaxApiKey', 'two')])
+
+    expect((await store.load()).refreshSeconds).toBe(120)
+    expect([await store.secret('opencodeApiKey'), await store.secret('minimaxApiKey')]).toEqual(['one', 'two'])
+  })
+
+  it('keeps working after a change fails, and keeps the other keys', async () => {
+    const store = createSettingsStore(await tempDir(), {
+      ...cipher,
+      encrypt: (plain) => {
+        if (plain === 'refused') throw new Error('Keychain denied')
+        return cipher.encrypt(plain)
+      }
+    })
+    await store.setSecret('opencodeApiKey', 'one')
+
+    await expect(store.setSecret('minimaxApiKey', 'refused')).rejects.toThrow('Keychain denied')
+    await store.setSecret('minimaxApiKey', 'two')
+
+    expect([await store.secret('opencodeApiKey'), await store.secret('minimaxApiKey')]).toEqual(['one', 'two'])
+  })
 })
