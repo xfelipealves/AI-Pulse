@@ -8,6 +8,7 @@ import { augmentedPath } from './accounts/cli'
 import { createAccountManager } from './accounts/manager'
 import { createActivityWatcher } from './activity'
 import { DEMO_MANAGED_ACCOUNTS, demoLoaders } from './demo'
+import { keepOnOwnPage } from './links'
 import { createPoller } from './poller'
 import { loadClaude } from './providers/claude'
 import { loadCodex } from './providers/codex'
@@ -120,11 +121,7 @@ function createWindow(): BrowserWindow {
     event.preventDefault()
     created.hide()
   })
-  // Links never navigate the app window; https links open in the browser.
-  created.webContents.setWindowOpenHandler(({ url }) => {
-    if (url.startsWith('https://')) void shell.openExternal(url)
-    return { action: 'deny' }
-  })
+  keepOnOwnPage(created.webContents, (url) => void shell.openExternal(url))
   if (process.env.ELECTRON_RENDERER_URL) void created.loadURL(process.env.ELECTRON_RENDERER_URL)
   else void created.loadFile(path.join(here, '../renderer/index.html'))
   return created
