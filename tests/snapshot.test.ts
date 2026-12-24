@@ -4,6 +4,8 @@ import { buildSnapshot, menuBarTitle } from '../src/main/snapshot'
 
 const account = (overrides: Partial<Account>): Account => ({ id: 'x', provider: 'codex', active: true, windows: [], ...overrides })
 const window = (usedPercent: number) => ({ label: '5h', usedPercent })
+const minutes = (count: number): number => count * 60_000
+const at = (minute: number): string => new Date(minutes(minute)).toISOString()
 
 describe('buildSnapshot', () => {
   it('orders accounts by provider, active first, and survives a failing provider', async () => {
@@ -17,16 +19,45 @@ describe('buildSnapshot', () => {
     expect(snapshot.accounts.map((entry) => entry.id)).toEqual(['codex:a', 'codex:b', 'claude'])
   })
 
-  it('keeps the previous values when a live request fails transiently, but not after a login error', async () => {
-    const previous: Snapshot = { generatedAt: '', accounts: [account({ id: 'claude', provider: 'claude', windows: [window(30)] }), account({ id: 'codex:a', windows: [window(50)] })] }
+  it('keeps the previous values, with their age, when a live request fails transiently, but not after a login error', async () => {
+    const previous: Snapshot = {
+      generatedAt: at(0),
+      accounts: [account({ id: 'claude', provider: 'claude', email: 'ada@example.com', plan: 'Claude Max', windows: [window(30)] }), account({ id: 'codex:a', windows: [window(50)] })]
+    }
+    const load = async (): Promise<Account[]> => [
+      account({ id: 'claude', provider: 'claude', error: 'Usage unavailable' }),
+      account({ id: 'codex:a', error: 'Login expired. Sign in to this account with Codex.' })
+    ]
 
-    const next = await buildSnapshot(
-      [async () => [account({ id: 'claude', provider: 'claude', error: 'Usage unavailable' }), account({ id: 'codex:a', error: 'Login expired. Sign in to this account with Codex.' })]],
-      previous
-    )
+    const next = await buildSnapshot([load], previous, () => minutes(1))
+    const later = await buildSnapshot([load], next, () => minutes(180))
 
-    expect(next.accounts.find((entry) => entry.id === 'claude')).toMatchObject({ windows: [window(30)], error: undefined })
-    expect(next.accounts.find((entry) => entry.id === 'codex:a')).toMatchObject({ windows: [] })
+    for (const snapshot of [next, later]) {
+      expect(snapshot.accounts.find((entry) => entry.id === 'claude')).toEqual(
+        account({ id: 'claude', provider: 'claude', email: 'ada@example.com', plan: 'Claude Max', windows: [window(30)], updatedAt: at(0) })
+      )
+      expect(snapshot.accounts.find((entry) => entry.id === 'codex:a')).toMatchObject({ windows: [] })
+    }
+  })
+
+  it('clears the age once live values are back', async () => {
+    const previous: Snapshot = { generatedAt: at(9), accounts: [account({ windows: [window(30)], updatedAt: at(0) })] }
+    const next = await buildSnapshot([async () => [account({ windows: [window(31)] })]], previous, () => minutes(10))
+    expect(next.accounts[0]).toEqual(account({ windows: [window(31)] }))
+  })
+
+  it('never shows the values of whoever was signed in before', async () => {
+    const previous: Snapshot = { generatedAt: at(0), accounts: [account({ id: 'claude:system', provider: 'claude', email: 'ada@example.com', windows: [window(91)] })] }
+    const next = await buildSnapshot([async () => [account({ id: 'claude:system', provider: 'claude', email: 'bo@example.com', error: 'Usage unavailable' })]], previous)
+    expect(next.accounts[0]).toMatchObject({ windows: [], error: 'Usage unavailable' })
+  })
+
+  it('prefers recent live values over older local ones, and newer local ones over old live values', async () => {
+    const live: Snapshot = { generatedAt: at(60), accounts: [account({ windows: [window(88)] })] }
+    const local = (minute: number) => async () => [account({ windows: [window(12)], updatedAt: at(minute), local: true })]
+
+    expect((await buildSnapshot([local(5)], live)).accounts[0]).toMatchObject({ windows: [window(88)], updatedAt: at(60), local: undefined })
+    expect((await buildSnapshot([local(61)], live)).accounts[0]).toMatchObject({ windows: [window(12)], updatedAt: at(61), local: true })
   })
 })
 

@@ -27,8 +27,10 @@ export type Account = {
   /** The account the provider's CLI or app is currently signed in with. */
   active: boolean
   windows: UsageWindow[]
-  /** Set when live data was unavailable and the values come from local files. */
+  /** When the values were read; set only when the latest live request failed and they are older than the snapshot. */
   updatedAt?: string
+  /** The values come from Codex session files on this Mac instead of the provider. */
+  local?: boolean
   error?: string
 }
 

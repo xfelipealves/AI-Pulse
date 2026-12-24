@@ -28,7 +28,7 @@ export function AccountCard({ account, now, showActive }: { account: Account; no
         </div>
       ) : null}
 
-      {account.updatedAt ? <p className="cardNote">From local Codex data, {relativeTime(account.updatedAt, now)}</p> : null}
+      {account.updatedAt ? <p className="cardNote">{`${account.local ? 'From local Codex data,' : "Couldn't refresh. Last updated"} ${relativeTime(account.updatedAt, now)}`}</p> : null}
     </article>
   )
 }

@@ -50,7 +50,7 @@ export async function loadCodex(options: CodexOptions): Promise<Account[]> {
         return { ...base, ...parseUsage(await (options.fetch ?? fetchJson)(USAGE_URL, { Authorization: `Bearer ${profile.accessToken}`, 'ChatGPT-Account-Id': login.accountId })) }
       } catch (error) {
         const sample = (await samples()).get(login.id)
-        if (sample) return { ...base, windows: sampleWindows(sample), updatedAt: sample.sampledAt }
+        if (sample) return { ...base, windows: sampleWindows(sample), updatedAt: sample.sampledAt, local: true }
         return { ...base, error: isAuthError(error) || !profile.accessToken ? 'Login expired. Sign in to this account with Codex.' : 'Usage unavailable' }
       }
     })
