@@ -54,6 +54,16 @@ describe('createSessionReader', () => {
     expect(samples.get('acct-a')?.primary?.usedPercent).toBe(33)
   })
 
+  it('skips the separate limits Codex records for some models', async () => {
+    const sessions = await tempDir()
+    const withId = (line: string, limitId: string): string => line.replace('"rate_limits":{', `"rate_limits":{"limit_id":"${limitId}",`)
+    await writeSession(sessions, '2026-10-06', 'a', [metaLine('acct-a'), withId(limitsLine(iso(9), 64), 'codex'), withId(limitsLine(iso(2), 3), 'codex_other_model')], minutesAgo(2))
+
+    const samples = await createSessionReader().latestSamples({ sessionsDir: sessions, now })
+
+    expect(samples.get('acct-a')).toMatchObject({ sampledAt: iso(9), primary: { usedPercent: 64 } })
+  })
+
   it('stops once every wanted login has a sample', async () => {
     const sessions = await tempDir()
     await writeSession(sessions, '2026-10-06', 'new', [metaLine('acct-a'), limitsLine(iso(1), 1)], minutesAgo(1))
