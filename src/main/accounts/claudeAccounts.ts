@@ -1,7 +1,7 @@
 import { mkdir, rm } from 'node:fs/promises'
 import path from 'node:path'
 import type { ManagedAccount } from '../../shared/types'
-import { deleteKeychain } from '../providers/keychain'
+import { deleteKeychain, readKeychain, type KeychainReader } from '../providers/keychain'
 import { listClaudeLogins } from '../providers/claude'
 
 /**
@@ -9,17 +9,22 @@ import { listClaudeLogins } from '../providers/claude'
  * `CLAUDE_CONFIG_DIR` under `managedRoot`. Switching the system login is not offered: Claude
  * rotates refresh tokens, so two copies of one login would sign each other out.
  */
-export async function listClaudeAccounts(home: string, managedRoot: string): Promise<ManagedAccount[]> {
-  return (await listClaudeLogins(home, managedRoot)).map((login) => ({
-    id: login.id,
-    provider: 'claude',
-    email: login.email,
-    system: !login.configDir,
-    active: !login.configDir,
-    canActivate: false,
-    canRemove: Boolean(login.configDir),
-    addedAt: login.addedAt
-  }))
+export async function listClaudeAccounts(home: string, managedRoot: string, keychain: KeychainReader = readKeychain): Promise<ManagedAccount[]> {
+  const logins = await listClaudeLogins(home, managedRoot)
+  // A managed login with neither an email nor a token is still signing in, or never finished.
+  const finished = await Promise.all(logins.map(async (login) => !login.configDir || Boolean(login.email) || Boolean(await keychain(login.keychainService))))
+  return logins
+    .filter((_, index) => finished[index])
+    .map((login) => ({
+      id: login.id,
+      provider: 'claude',
+      email: login.email,
+      system: !login.configDir,
+      active: !login.configDir,
+      canActivate: false,
+      canRemove: Boolean(login.configDir),
+      addedAt: login.addedAt
+    }))
 }
 
 /** Config directory for a login: an existing managed one, a new one, or none for the system login. */

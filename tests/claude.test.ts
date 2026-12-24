@@ -65,6 +65,12 @@ describe('loadClaude', () => {
     expect(accounts.map((account) => account.error)).toEqual(['Session expired. Re-authenticate this account.', 'Session expired. Re-authenticate this account.'])
   })
 
+  it('does not show a login that has not finished signing in', async () => {
+    const { home, managedRoot } = await setup()
+    await mkdir(path.join(managedRoot, 'account-new'), { recursive: true })
+    expect(await loadClaude({ home, managedRoot, readKeychain: async () => undefined, readCredentialsFile: async () => undefined })).toEqual([])
+  })
+
   it('distinguishes rejected tokens from other failures', async () => {
     const { home, managedRoot } = await setup()
     const options = { home, managedRoot, readKeychain: async () => credentials('t'), now: () => NOW, userAgent: async () => 'ua' }
