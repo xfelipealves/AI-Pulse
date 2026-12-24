@@ -1,18 +1,16 @@
-import type { UsageWindow } from '../shared/types'
+import { currentPercent, type UsageWindow } from '../shared/types'
 
 export type Level = 'ok' | 'warning' | 'error'
 
 export type WindowView = { usedPercent: number; level: Level; caption: string }
 
-/** A window whose reset time has passed is shown as unused again. */
 export function windowView(window: UsageWindow, now: number): WindowView {
   const resetsAt = window.resetsAt ? Date.parse(window.resetsAt) : NaN
-  if (resetsAt <= now) return { usedPercent: 0, level: 'ok', caption: 'reset' }
-  const usedPercent = Math.round(window.usedPercent)
+  const usedPercent = currentPercent(window, now)
   return {
     usedPercent,
     level: usedPercent >= 90 ? 'error' : usedPercent >= 70 ? 'warning' : 'ok',
-    caption: Number.isNaN(resetsAt) ? '' : `resets in ${duration(resetsAt - now)}`
+    caption: Number.isNaN(resetsAt) ? '' : resetsAt <= now ? 'reset' : `resets in ${duration(resetsAt - now)}`
   }
 }
 

@@ -75,4 +75,10 @@ describe('menuBarTitle', () => {
     expect(menuBarTitle(snapshot)).toBe('Codex 80% · Claude 6%')
     expect(menuBarTitle(undefined)).toBe('')
   })
+
+  it('shows a window whose reset has passed as unused, like the cards do', () => {
+    const snapshot: Snapshot = { generatedAt: at(0), accounts: [account({ windows: [{ ...window(90), resetsAt: at(30) }] })] }
+    expect(menuBarTitle(snapshot, ['codex'], minutes(29))).toBe('Codex 90%')
+    expect(menuBarTitle(snapshot, ['codex'], minutes(30))).toBe('Codex 0%')
+  })
 })

@@ -18,6 +18,11 @@ export type UsageWindow = {
   resetsAt?: string
 }
 
+/** Usage at `now`: a window whose reset time has passed is unused again. */
+export function currentPercent(window: UsageWindow, now: number): number {
+  return window.resetsAt && Date.parse(window.resetsAt) <= now ? 0 : Math.round(window.usedPercent)
+}
+
 export type Account = {
   /** Stable key, unique across providers. */
   id: string
