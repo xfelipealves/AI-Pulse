@@ -1,7 +1,7 @@
 import { chmod, mkdir, readFile, readdir, writeFile } from 'node:fs/promises'
 import path from 'node:path'
 import { describe, expect, it } from 'vitest'
-import { findBinary, firstUrl } from '../src/main/accounts/cli'
+import { augmentedPath, findBinary, firstUrl } from '../src/main/accounts/cli'
 import { activateCodexAccount, listCodexAccounts, removeCodexAccount, storeCodexLogin } from '../src/main/accounts/codexAccounts'
 import { claudeConfigDirFor, listClaudeAccounts } from '../src/main/accounts/claudeAccounts'
 import { keychainServiceFor } from '../src/main/providers/claude'
@@ -180,6 +180,17 @@ describe('CLI helpers', () => {
   it('finds the sign-in URL inside terminal escape sequences', () => {
     expect(firstUrl('visit: \x1b]8;;https://claude.com/oauth?a=1&b=2\x1b\\https://claude.com/oauth')).toBe('https://claude.com/oauth?a=1&b=2')
     expect(firstUrl('nothing here')).toBeUndefined()
+  })
+
+  it('finds CLIs installed with nvm when opened from Finder, newest Node first', async () => {
+    const home = await tempDir()
+    for (const version of ['v9.1.0', 'v22.3.0', 'v22.11.0']) await mkdir(path.join(home, '.nvm/versions/node', version, 'bin'), { recursive: true })
+    const installed = ['v9.1.0', 'v22.11.0'].map((version) => path.join(home, '.nvm/versions/node', version, 'bin/codex'))
+
+    const searchPath = augmentedPath({ PATH: '/usr/bin:/bin:/usr/sbin:/sbin' }, home)
+
+    expect(findBinary('codex', searchPath, (file) => installed.includes(file))).toBe(installed[1])
+    expect(augmentedPath({ PATH: '/custom/bin' }, '/nowhere').split(path.delimiter)[0]).toBe('/custom/bin')
   })
 
   it('searches the augmented PATH', async () => {
