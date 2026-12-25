@@ -30,11 +30,11 @@ export type CursorOptions = {
  */
 export async function loadCursor(options: CursorOptions): Promise<Account[]> {
   let failure: unknown
-  const readCliState = async (): Promise<CursorState> => ({ accessToken: await (options.readKeychain ?? readKeychain)(AGENT_KEYCHAIN_SERVICE).catch((error: unknown) => void (failure = error)) })
+  const readCliState = async (): Promise<CursorState> => ({ accessToken: await (options.readKeychain ?? readKeychain)(AGENT_KEYCHAIN_SERVICE) })
   const readApp = options.readAppState ?? (() => readAppState(path.join(options.home, STATE_DB)))
   let refused: Account[] = []
   for (const readState of [readCliState, readApp]) {
-    const state = await readState()
+    const state = await readState().catch((error: unknown) => void (failure = error))
     const userId = userIdFromToken(state?.accessToken)
     if (!state?.accessToken || !userId) continue
     const account = await loadAccount(state, userId, options.fetch ?? fetchJson)
@@ -91,15 +91,20 @@ export function userIdFromToken(token: string | undefined): string | undefined {
   }
 }
 
+/** Undefined when the Cursor app is not installed. Throws when its database could not be read: that says nothing about the login. */
 async function readAppState(dbPath: string): Promise<CursorState | undefined> {
-  try {
-    await access(dbPath)
-    const query = "select key, value from ItemTable where key in ('cursorAuth/accessToken', 'cursorAuth/cachedEmail', 'cursorAuth/stripeMembershipType')"
-    const { stdout } = await execFileAsync('/usr/bin/sqlite3', ['-readonly', '-json', dbPath, query], { timeout: 10_000 })
-    const rows = JSON.parse(stdout || '[]') as Array<{ key: string; value: string }>
-    const value = (key: string): string | undefined => rows.find((row) => row.key === `cursorAuth/${key}`)?.value || undefined
-    return { accessToken: value('accessToken'), email: value('cachedEmail'), membership: value('stripeMembershipType') }
-  } catch {
-    return undefined
-  }
+  const missing = await access(dbPath).then(
+    () => false,
+    () => true
+  )
+  if (missing) return undefined
+  const query = "select key, value from ItemTable where key in ('cursorAuth/accessToken', 'cursorAuth/cachedEmail', 'cursorAuth/stripeMembershipType')"
+  // Cursor locks the database for a moment whenever it saves something.
+  const { stdout } = await execFileAsync('/usr/bin/sqlite3', ['-readonly', '-json', '-cmd', '.timeout 5000', dbPath, query], { timeout: 10_000 }).catch(() => {
+    // The error may carry command output, so it is dropped.
+    throw new Error('The Cursor database could not be read')
+  })
+  const rows = JSON.parse(stdout || '[]') as Array<{ key: string; value: string }>
+  const value = (key: string): string | undefined => rows.find((row) => row.key === `cursorAuth/${key}`)?.value || undefined
+  return { accessToken: value('accessToken'), email: value('cachedEmail'), membership: value('stripeMembershipType') }
 }
