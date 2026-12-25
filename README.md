@@ -130,16 +130,16 @@ The main process owns all credentials and network calls; the renderer only recei
 
 ## Troubleshooting
 
-| Symptom                              | Fix                                                                                                                                                   |
-| ------------------------------------ | ----------------------------------------------------------------------------------------------------------------------------------------------------- |
-| A provider is missing                | Turn it on in Settings and sign in to it on this Mac.                                                                                                 |
-| `Login expired` on a Codex account   | Settings → Accounts → **Re-authenticate**.                                                                                                            |
-| `Session expired` on Claude Code     | Open Claude Code (system login) or **Re-authenticate** (added logins).                                                                                |
-| Gemini says there is no quota        | That Google account has no Gemini Code Assist license.                                                                                                |
-| `Usage unavailable`                  | The provider didn't answer; AI Pulse retries on the next refresh.                                                                                     |
-| `Couldn't refresh`                   | The provider didn't answer; the card keeps the last values and shows how old they are. After a rate limit, AI Pulse waits longer before asking again. |
-| macOS asks for a Keychain password   | It protects the API keys you saved, and macOS asks again after an update. Enter your Mac login password and click **Always Allow**.                   |
-| Menu bar says "Electron" in dev mode | Expected with `npm run dev`; the packaged app is named AI Pulse.                                                                                      |
+| Symptom                              | Fix                                                                                                                                                                                    |
+| ------------------------------------ | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| A provider is missing                | Turn it on in Settings and sign in to it on this Mac.                                                                                                                                  |
+| `Login expired` on a Codex account   | Settings → Accounts → **Re-authenticate**.                                                                                                                                             |
+| `Session expired` on Claude Code     | Open Claude Code (system login) or **Re-authenticate** (added logins).                                                                                                                 |
+| Gemini says there is no quota        | That Google account has no Gemini Code Assist license.                                                                                                                                 |
+| `Usage unavailable`                  | The provider didn't answer; AI Pulse retries on the next refresh.                                                                                                                      |
+| `Couldn't refresh`                   | The provider didn't answer; the card keeps the last values and shows how old they are. After a rate limit, AI Pulse waits longer before asking again.                                  |
+| macOS asks for a Keychain password   | It protects the API keys you saved, and macOS asks again after an update. Enter your Mac login password and click **Always Allow**. After **Deny**, reopen AI Pulse to be asked again. |
+| Menu bar says "Electron" in dev mode | Expected with `npm run dev`; the packaged app is named AI Pulse.                                                                                                                       |
 
 ## Limitations
 

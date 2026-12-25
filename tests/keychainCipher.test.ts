@@ -43,9 +43,10 @@ describe('saved API keys', () => {
     expect(await saved()).toEqual({ minimaxApiKey: SAVED_BY_0_3_0, opencodeApiKey: SAVED_BY_0_3_0 })
   })
 
-  it('treats a key it cannot decrypt as missing, and leaves it saved', async () => {
+  it('says that a key cannot be decrypted, and leaves it saved', async () => {
     const { store, saved } = await storeWith({ minimaxApiKey: 'bm90IGEga2V5' })
-    expect(await store.secret('minimaxApiKey')).toEqual({})
+    expect(await store.secret('minimaxApiKey')).toEqual({ keyProblem: 'unreadable' })
+    expect(await store.secret('opencodeApiKey')).toEqual({})
     expect(await saved()).toEqual({ minimaxApiKey: 'bm90IGEga2V5' })
   })
 })
