@@ -30,6 +30,11 @@ process.env.PATH = augmentedPath()
 const DEMO = process.env.AI_PULSE_DEMO === '1'
 const CAPTURE_DIR = process.env.AI_PULSE_CAPTURE
 
+/** The installed app, as opposed to a demo or a development run, which may be open next to it. */
+const INSTALLED = app.isPackaged && !DEMO
+// Two copies would share one data folder, undo each other's settings and break a sign-in in progress.
+if (INSTALLED && !app.requestSingleInstanceLock()) app.exit()
+
 const here = path.dirname(fileURLToPath(import.meta.url))
 const { home, dataDir } = foldersFor(DEMO, { home: homedir(), dataDir: app.getPath('userData') }, tmpdir())
 const codexHome = path.join(home, '.codex')
@@ -78,7 +83,7 @@ const activity = createActivityWatcher([path.join(codexHome, 'sessions'), path.j
 
 app.whenReady().then(async () => {
   settings = DEMO ? demoSettings() : await store.load()
-  if (!DEMO) void accounts.deleteLeftovers()
+  if (INSTALLED) void accounts.deleteLeftovers()
   applyLoginItem()
   registerIpc()
   window = createWindow()
@@ -98,6 +103,7 @@ app.on('before-quit', () => {
 // Closing the window leaves the app running in the menu bar.
 app.on('window-all-closed', () => {})
 app.on('activate', () => showWindow(false))
+app.on('second-instance', () => showWindow(false))
 
 function createWindow(): BrowserWindow {
   const created = new BrowserWindow({
@@ -155,7 +161,7 @@ function showWindow(nearTray: boolean): void {
 
 function applyLoginItem(): void {
   // Only a packaged app can register itself as a login item.
-  if (app.isPackaged && !DEMO) app.setLoginItemSettings({ openAtLogin: settings.launchAtLogin })
+  if (INSTALLED) app.setLoginItemSettings({ openAtLogin: settings.launchAtLogin })
 }
 
 function demoSettings(): Settings {
