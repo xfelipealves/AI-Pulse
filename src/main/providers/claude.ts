@@ -85,18 +85,29 @@ export async function loadClaude(options: ClaudeOptions): Promise<Account[]> {
   const logins = await listClaudeLogins(options.home, options.managedRoot)
   const [system] = logins
 
+  let failure: unknown
   const accounts = await Promise.all(
     logins
       .filter((login) => login === system || !sameSubscription(login, system))
       .map(async (login) => {
-        let failure: unknown
-        const stored = await keychain(login.keychainService).catch((error: unknown) => void (failure = error))
+        let unreadable = false
+        const stored = await keychain(login.keychainService).catch((error: unknown) => {
+          unreadable = true
+          failure = error
+        })
         const raw = stored ?? (login.configDir ? undefined : await readFallback())
-        if (raw === undefined && failure) throw failure
-        return loadLogin(login, raw, options)
+        if (raw !== undefined || !unreadable) return loadLogin(login, raw, options)
+        // Only this login is affected. Without an email there may be no login at all.
+        return login.email ? { ...accountOf(login), error: 'Usage unavailable' } : undefined
       })
   )
-  return accounts.filter((account): account is Account => account !== undefined)
+  const found = accounts.filter((account) => account !== undefined)
+  if (found.length === 0 && failure) throw failure
+  return found
+}
+
+function accountOf(login: ClaudeLogin): Account {
+  return { id: login.id, provider: 'claude', email: login.email, active: !login.configDir, windows: [] }
 }
 
 /** Such a managed login would only repeat the default one. One email can have a personal plan and a team seat. */
@@ -108,16 +119,9 @@ function sameSubscription(left: ClaudeLogin, right: ClaudeLogin): boolean {
 async function loadLogin(login: ClaudeLogin, raw: string | undefined, options: ClaudeOptions): Promise<Account | undefined> {
   const credentials = parseCredentials(raw)
   // A managed login without an email has not finished signing in yet.
-  if (!credentials?.accessToken) return login.configDir && login.email ? { id: login.id, provider: 'claude', email: login.email, active: false, windows: [], error: EXPIRED } : undefined
+  if (!credentials?.accessToken) return login.configDir && login.email ? { ...accountOf(login), error: EXPIRED } : undefined
 
-  const account: Account = {
-    id: login.id,
-    provider: 'claude',
-    email: login.email,
-    plan: credentials.subscriptionType ? `Claude ${capitalize(credentials.subscriptionType)}` : undefined,
-    active: !login.configDir,
-    windows: []
-  }
+  const account: Account = { ...accountOf(login), plan: credentials.subscriptionType ? `Claude ${capitalize(credentials.subscriptionType)}` : undefined }
   const expired = login.configDir ? EXPIRED : SYSTEM_EXPIRED
   if (credentials.expiresAt && credentials.expiresAt <= (options.now ?? Date.now)()) return { ...account, error: expired }
 
