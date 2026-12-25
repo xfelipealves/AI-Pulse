@@ -3,7 +3,7 @@ import { access } from 'node:fs/promises'
 import path from 'node:path'
 import { promisify } from 'node:util'
 import type { Account, UsageWindow } from '../../shared/types'
-import { capitalize, fetchJson, isAuthError, percent, record, text, type FetchJson } from './http'
+import { NO_ACCESS, capitalize, failureMessage, fetchJson, percent, record, text, type FetchJson } from './http'
 import { readKeychain, type KeychainReader } from './keychain'
 
 const execFileAsync = promisify(execFile)
@@ -32,17 +32,17 @@ export async function loadCursor(options: CursorOptions): Promise<Account[]> {
   let failure: unknown
   const readCliState = async (): Promise<CursorState> => ({ accessToken: await (options.readKeychain ?? readKeychain)(AGENT_KEYCHAIN_SERVICE).catch((error: unknown) => void (failure = error)) })
   const readApp = options.readAppState ?? (() => readAppState(path.join(options.home, STATE_DB)))
-  let expired: Account[] = []
+  let refused: Account[] = []
   for (const readState of [readCliState, readApp]) {
     const state = await readState()
     const userId = userIdFromToken(state?.accessToken)
     if (!state?.accessToken || !userId) continue
     const account = await loadAccount(state, userId, options.fetch ?? fetchJson)
-    if (account.error !== EXPIRED) return [account]
-    expired = [account]
+    if (account.error !== EXPIRED && account.error !== NO_ACCESS) return [account]
+    refused = [account]
   }
-  if (expired.length === 0 && failure) throw failure
-  return expired
+  if (refused.length === 0 && failure) throw failure
+  return refused
 }
 
 /** The three meters Cursor's dashboard shows for the billing cycle: total, Cursor models (`Cursor`) and other models (`Other`). */
@@ -59,7 +59,7 @@ async function loadAccount(state: CursorState, userId: string, fetch: FetchJson)
       windows: parseUsage(summary)
     }
   } catch (error) {
-    return { ...account, error: isAuthError(error) ? EXPIRED : 'Usage unavailable' }
+    return { ...account, error: failureMessage(error, EXPIRED) }
   }
 }
 

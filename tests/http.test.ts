@@ -1,7 +1,7 @@
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from 'node:http'
 import type { AddressInfo } from 'node:net'
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { HttpError, fetchJson, percent, windowLabel, withBackoff } from '../src/main/providers/http'
+import { HttpError, NO_ACCESS, failureMessage, fetchJson, percent, windowLabel, withBackoff } from '../src/main/providers/http'
 
 const servers: Server[] = []
 afterEach(() => servers.splice(0).forEach((server) => server.close()))
@@ -50,6 +50,28 @@ describe('fetchJson', () => {
     const url = await serve((_request, response) => response.writeHead(302, { Location: elsewhere }).end())
 
     expect(await fetchJson(url, { Authorization: 'Bearer invented', Cookie: 'session=invented' })).toEqual({ token: null, cookie: null })
+  })
+})
+
+describe('failureMessage', () => {
+  it('asks to sign in again only when the provider rejected the login', async () => {
+    const answers: Record<string, [status: number, type: string]> = {
+      '/rejected': [401, 'application/json'],
+      '/no-access': [403, 'application/json; charset=utf-8'],
+      '/firewall': [403, 'text/html; charset=UTF-8'],
+      '/proxy': [401, 'text/html'],
+      '/down': [502, 'text/html']
+    }
+    const url = await serve((request, response) => {
+      const [status, type] = answers[request.url!]
+      response.writeHead(status, { 'Content-Type': type }).end(type.startsWith('text/html') ? '<html>Just a moment...</html>' : '{"error":"invented"}')
+    })
+    const message = async (path: string): Promise<string> => failureMessage(await failure(fetchJson(url + path, {})), 'Sign in again.')
+
+    expect(await message('/rejected')).toBe('Sign in again.')
+    expect(await message('/no-access')).toBe(NO_ACCESS)
+    for (const path of ['/firewall', '/proxy', '/down']) expect(await message(path)).toBe('Usage unavailable')
+    expect(failureMessage(new TypeError('fetch failed'), 'Sign in again.')).toBe('Usage unavailable')
   })
 })
 

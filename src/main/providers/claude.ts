@@ -4,7 +4,7 @@ import { readFile, readdir, stat } from 'node:fs/promises'
 import path from 'node:path'
 import { promisify } from 'node:util'
 import type { Account, UsageWindow } from '../../shared/types'
-import { capitalize, fetchJson, isAuthError, percent, record, text, type FetchJson } from './http'
+import { capitalize, failureMessage, fetchJson, percent, record, text, type FetchJson } from './http'
 import { readKeychain, type KeychainReader } from './keychain'
 
 const execFileAsync = promisify(execFile)
@@ -130,7 +130,7 @@ async function loadLogin(login: ClaudeLogin, raw: string | undefined, options: C
     const body = await (options.fetch ?? fetchJson)(USAGE_URL, { Authorization: `Bearer ${credentials.accessToken}`, 'anthropic-beta': 'oauth-2025-04-20', 'User-Agent': userAgent })
     return { ...account, windows: parseUsage(body) }
   } catch (error) {
-    return { ...account, error: isAuthError(error) ? expired : 'Usage unavailable' }
+    return { ...account, error: failureMessage(error, expired) }
   }
 }
 

@@ -51,7 +51,7 @@ export async function loadGemini(options: GeminiOptions): Promise<Account[]> {
     return [{ ...account, plan, windows: parseQuota(quota) }]
   } catch (error) {
     if (error instanceof MissingCliError) return [{ ...account, error: 'Could not find the Gemini CLI, which is needed to renew this login.' }]
-    if (error instanceof HttpError && error.status === 403) return [{ ...account, error: 'This Google account has no Gemini CLI quota.' }]
+    if (error instanceof HttpError && error.status === 403 && !error.webPage) return [{ ...account, error: 'This Google account has no Gemini CLI quota.' }]
     if (error instanceof HttpError && (error.status === 400 || error.status === 401)) return [{ ...account, error: 'Session expired. Run `gemini` to sign in again.' }]
     return [{ ...account, error: 'Usage unavailable' }]
   }

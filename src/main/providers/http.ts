@@ -4,7 +4,9 @@ export class HttpError extends Error {
   constructor(
     readonly status: number,
     /** From `Retry-After`, when the server sent one. */
-    readonly retryAfterMs?: number
+    readonly retryAfterMs?: number,
+    /** The answer was a web page, so it came from something in between, such as a firewall or a proxy. */
+    readonly webPage = false
   ) {
     super(`HTTP ${status}`)
   }
@@ -18,7 +20,7 @@ const request: FetchJson = async (url, headers, body) => {
   if (body instanceof URLSearchParams) Object.assign(init, { method: 'POST', body })
   else if (body) Object.assign(init, { method: 'POST', body: JSON.stringify(body), headers: { ...init.headers, 'Content-Type': 'application/json' } })
   const response = await fetch(url, init)
-  if (!response.ok) throw new HttpError(response.status, retryAfter(response.headers.get('retry-after')))
+  if (!response.ok) throw new HttpError(response.status, retryAfter(response.headers.get('retry-after')), /^text\/html\b/i.test(response.headers.get('content-type') ?? ''))
   return response.json()
 }
 
@@ -60,8 +62,15 @@ export function withBackoff(fetch: FetchJson, now: () => number = Date.now): Fet
 
 export const fetchJson: FetchJson = withBackoff(request)
 
-export function isAuthError(error: unknown): boolean {
-  return error instanceof HttpError && (error.status === 401 || error.status === 403)
+export const NO_ACCESS = 'This account has no access to its usage data.'
+
+/**
+ * The card's message for a failed request. All providers answer 401 to a login they do not accept,
+ * so signing in again does not help with a 403.
+ */
+export function failureMessage(error: unknown, rejected: string): string {
+  if (!(error instanceof HttpError) || error.webPage) return 'Usage unavailable'
+  return error.status === 401 ? rejected : error.status === 403 ? NO_ACCESS : 'Usage unavailable'
 }
 
 const KNOWN_WINDOWS: Array<[label: string, seconds: number]> = [
