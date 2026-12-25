@@ -1,6 +1,7 @@
 import { readFile } from 'node:fs/promises'
 import path from 'node:path'
 import type { Account, UsageWindow } from '../../shared/types'
+import { KEY_PROBLEMS, type SavedKey } from '../settings'
 import { fetchJson, isAuthError, record, text, percent, type FetchJson } from './http'
 
 const USAGE_URL = 'https://opencode.ai/zen/go/v1/usage'
@@ -10,10 +11,9 @@ const WINDOWS: Array<[key: string, label: string]> = [
   ['monthly', 'Monthly']
 ]
 
-export type OpenCodeOptions = {
+/** Uses the key saved in AI Pulse settings; otherwise `OPENCODE_API_KEY`, then the key saved by OpenCode's `/connect`. */
+export type OpenCodeOptions = SavedKey & {
   home: string
-  /** Key saved in AI Pulse settings; otherwise `OPENCODE_API_KEY`, then the key saved by OpenCode's `/connect`. */
-  apiKey?: string
   env?: NodeJS.ProcessEnv
   fetch?: FetchJson
   now?: () => number
@@ -21,8 +21,9 @@ export type OpenCodeOptions = {
 
 /** OpenCode Go subscription meters (rolling 5h, weekly, monthly). */
 export async function loadOpenCode(options: OpenCodeOptions): Promise<Account[]> {
-  const key = options.apiKey ?? (options.env ?? process.env).OPENCODE_API_KEY ?? (await savedKey(options.home))
   const account: Account = { id: 'opencode', provider: 'opencode', plan: 'OpenCode Go', active: true, windows: [] }
+  if (options.keyProblem) return [{ ...account, error: KEY_PROBLEMS[options.keyProblem] }]
+  const key = options.apiKey ?? (options.env ?? process.env).OPENCODE_API_KEY ?? (await savedKey(options.home))
   if (!key) return [{ ...account, error: 'Add your OpenCode Go API key in Settings.' }]
   try {
     return [{ ...account, windows: parseUsage(await (options.fetch ?? fetchJson)(USAGE_URL, { Authorization: `Bearer ${key}` }), (options.now ?? Date.now)()) }]

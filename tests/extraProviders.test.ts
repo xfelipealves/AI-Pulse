@@ -5,6 +5,7 @@ import { findGeminiOAuthClient, loadGemini, parseQuota } from '../src/main/provi
 import { HttpError } from '../src/main/providers/http'
 import { loadMiniMax, parseRemains } from '../src/main/providers/minimax'
 import { loadOpenCode } from '../src/main/providers/opencode'
+import { KEY_PROBLEMS } from '../src/main/settings'
 import { idToken, tempDir } from './helpers'
 
 const NOW = Date.parse('2026-10-06T12:00:00.000Z')
@@ -136,5 +137,16 @@ describe('loadMiniMax', () => {
     expect((await loadMiniMax({ region: 'global' }))[0].error).toBe('Add your MiniMax API key in Settings.')
     expect((await loadMiniMax({ apiKey: 'k', region: 'global', fetch: async () => ({ base_resp: { status_code: 1004, status_msg: 'invalid api key' } }) }))[0].error).toBe('invalid api key')
     expect(parseRemains({})).toEqual([])
+  })
+})
+
+describe('a saved API key that cannot be used yet', () => {
+  it('is explained on the card, and no other key takes its place', async () => {
+    const fetch = vi.fn()
+    const [opencode] = await loadOpenCode({ home: await tempDir(), keyProblem: 'waiting', env: { OPENCODE_API_KEY: 'another-account' }, fetch })
+    const [minimax] = await loadMiniMax({ keyProblem: 'waiting', region: 'global', fetch })
+
+    expect([opencode.error, minimax.error]).toEqual([KEY_PROBLEMS.waiting, KEY_PROBLEMS.waiting])
+    expect(fetch).not.toHaveBeenCalled()
   })
 })

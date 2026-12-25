@@ -36,20 +36,55 @@ export function normalizeSettings(value: unknown): Settings {
 
 export type Cipher = { encrypt: (plain: string) => Promise<string>; decrypt: (encoded: string) => Promise<string> }
 
+/** A saved API key, or why it cannot be used now. Empty when none is saved. */
+export type SavedKey = { apiKey?: string; keyProblem?: keyof typeof KEY_PROBLEMS }
+
+export const KEY_PROBLEMS = {
+  waiting: 'macOS is asking for access to your saved API key. Enter your Mac password and choose Always Allow.'
+}
+
+type StoreOptions = {
+  /** How long `secret()` waits for the user to answer a Keychain prompt. */
+  patienceMs?: number
+  /** Called when a key that `secret()` stopped waiting for has been read or refused. */
+  onLateAnswer?: () => void
+}
+
 /**
  * Settings live in `settings.json`; API keys are encrypted with `cipher`
  * (Electron safeStorage, backed by the macOS Keychain) in `secrets.json`.
  */
-export function createSettingsStore(directory: string, cipher: Cipher) {
+export function createSettingsStore(directory: string, cipher: Cipher, { patienceMs = 3_000, onLateAnswer }: StoreOptions = {}) {
   const settingsPath = path.join(directory, 'settings.json')
   const secretsPath = path.join(directory, 'secrets.json')
 
-  /** Changes run one at a time: they share a temporary file, and secrets are read, changed and written back. */
-  let lastChange: Promise<unknown> = Promise.resolve()
-  function inOrder<T>(change: () => Promise<T>): Promise<T> {
-    const result = lastChange.then(change)
-    lastChange = result.catch(() => undefined)
-    return result
+  /** Changes to one file run one at a time: they share a temporary file, and secrets are read, changed and written back. */
+  function queue(): <T>(change: () => Promise<T>) => Promise<T> {
+    let lastChange: Promise<unknown> = Promise.resolve()
+    return (change) => {
+      const result = lastChange.then(change)
+      lastChange = result.catch(() => undefined)
+      return result
+    }
+  }
+  // Apart, because saving a key may wait for the user to answer a Keychain prompt.
+  const inSettingsOrder = queue()
+  const inSecretsOrder = queue()
+
+  /** Keys being decrypted, so later calls join an open Keychain prompt instead of asking again. */
+  const decrypting = new Map<string, { result: Promise<string>; late: boolean }>()
+  function decrypt(encoded: string): { result: Promise<string>; late: boolean } {
+    const running = decrypting.get(encoded)
+    if (running) return running
+    const started = {
+      late: false,
+      result: cipher.decrypt(encoded).finally(() => {
+        decrypting.delete(encoded)
+        if (started.late) onLateAnswer?.()
+      })
+    }
+    decrypting.set(encoded, started)
+    return started
   }
 
   async function readJson(filePath: string): Promise<unknown> {
@@ -78,20 +113,28 @@ export function createSettingsStore(directory: string, cipher: Cipher) {
     },
     async save(settings: Settings): Promise<Settings> {
       const normalized = normalizeSettings(settings)
-      await inOrder(() => writeJson(settingsPath, normalized))
+      await inSettingsOrder(() => writeJson(settingsPath, normalized))
       return normalized
     },
-    async secret(key: SecretKey): Promise<string | undefined> {
+    async secret(key: SecretKey): Promise<SavedKey> {
       const encoded = (await readSecrets())[key]
-      if (!encoded) return undefined
-      try {
-        return await cipher.decrypt(encoded)
-      } catch {
-        return undefined
-      }
+      if (!encoded) return {}
+      const reading = decrypt(encoded)
+      let timer: NodeJS.Timeout | undefined
+      const patience = new Promise<SavedKey>((resolve) => {
+        timer = setTimeout(() => {
+          reading.late = true
+          resolve({ keyProblem: 'waiting' })
+        }, patienceMs)
+      })
+      const answer = reading.result.then(
+        (apiKey): SavedKey => ({ apiKey }),
+        (): SavedKey => ({})
+      )
+      return Promise.race([answer, patience]).finally(() => clearTimeout(timer))
     },
     async setSecret(key: SecretKey, value: string | null): Promise<void> {
-      await inOrder(async () => {
+      await inSecretsOrder(async () => {
         const secrets = await readSecrets()
         const trimmed = value?.trim()
         if (trimmed) secrets[key] = await cipher.encrypt(trimmed)
