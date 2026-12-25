@@ -21,7 +21,7 @@ describe('loadCursor', () => {
     expect(fetch).toHaveBeenCalledWith('https://cursor.com/api/usage-summary', { Cookie: `WorkosCursorSessionToken=user_123%3A%3A${token}` })
     expect(accounts).toEqual([
       {
-        id: 'cursor',
+        id: 'cursor:user_123',
         provider: 'cursor',
         email: 'c@example.com',
         plan: 'Cursor Pro',

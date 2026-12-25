@@ -24,7 +24,7 @@ function newestValues(account: Account, last: (Account & { updatedAt: string }) 
   return { ...account, email: account.email ?? last.email, plan: account.plan ?? last.plan, windows: last.windows, updatedAt: last.updatedAt, local: last.local, error: undefined }
 }
 
-/** Some IDs name a place (`claude:system`, `cursor`), so another person may have signed in there since. */
+/** Some IDs name a place (`claude:system`, `gemini`), so another person may have signed in there since. */
 function samePerson(left: Account, right: Account): boolean {
   return !left.email || !right.email || left.email.toLowerCase() === right.email.toLowerCase()
 }

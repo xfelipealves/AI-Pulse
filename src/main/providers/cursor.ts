@@ -48,7 +48,8 @@ export async function loadCursor(options: CursorOptions): Promise<Account[]> {
 /** The three meters Cursor's dashboard shows for the billing cycle: total, Cursor models (`Cursor`) and other models (`Other`). */
 async function loadAccount(state: CursorState, userId: string, fetch: FetchJson): Promise<Account> {
   const headers = { Cookie: `WorkosCursorSessionToken=${userId}%3A%3A${state.accessToken}` }
-  const account: Account = { id: 'cursor', provider: 'cursor', email: state.email, active: true, windows: [] }
+  // The person is part of the ID: the CLI session has no email to notice that somebody else signed in.
+  const account: Account = { id: `cursor:${userId}`, provider: 'cursor', email: state.email, active: true, windows: [] }
   try {
     const [summary, me] = await Promise.all([fetch(USAGE_URL, headers), fetch(ME_URL, headers).catch(() => undefined)])
     const membership = text(record(summary)?.membershipType) ?? state.membership
