@@ -40,7 +40,9 @@ export type Cipher = { encrypt: (plain: string) => Promise<string>; decrypt: (en
 export type SavedKey = { apiKey?: string; keyProblem?: keyof typeof KEY_PROBLEMS }
 
 export const KEY_PROBLEMS = {
-  waiting: 'macOS is asking for access to your saved API key. Enter your Mac password and choose Always Allow.'
+  waiting: 'macOS is asking for access to your saved API key. Enter your Mac password and choose Always Allow.',
+  // After Deny, macOS asks again only when the app starts. A key restored from another Mac has to be saved again.
+  unreadable: 'Your saved API key could not be read. Reopen AI Pulse and choose Always Allow, or save the key again in Settings.'
 }
 
 type StoreOptions = {
@@ -129,7 +131,7 @@ export function createSettingsStore(directory: string, cipher: Cipher, { patienc
       })
       const answer = reading.result.then(
         (apiKey): SavedKey => ({ apiKey }),
-        (): SavedKey => ({})
+        (): SavedKey => ({ keyProblem: 'unreadable' })
       )
       return Promise.race([answer, patience]).finally(() => clearTimeout(timer))
     },

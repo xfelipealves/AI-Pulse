@@ -140,13 +140,13 @@ describe('loadMiniMax', () => {
   })
 })
 
-describe('a saved API key that cannot be used yet', () => {
-  it('is explained on the card, and no other key takes its place', async () => {
+describe('a saved API key that cannot be used', () => {
+  it.each(['waiting', 'unreadable'] as const)('is explained on the card, and no other key takes its place: %s', async (keyProblem) => {
     const fetch = vi.fn()
-    const [opencode] = await loadOpenCode({ home: await tempDir(), keyProblem: 'waiting', env: { OPENCODE_API_KEY: 'another-account' }, fetch })
-    const [minimax] = await loadMiniMax({ keyProblem: 'waiting', region: 'global', fetch })
+    const [opencode] = await loadOpenCode({ home: await tempDir(), keyProblem, env: { OPENCODE_API_KEY: 'another-account' }, fetch })
+    const [minimax] = await loadMiniMax({ keyProblem, region: 'global', fetch })
 
-    expect([opencode.error, minimax.error]).toEqual([KEY_PROBLEMS.waiting, KEY_PROBLEMS.waiting])
+    expect([opencode.error, minimax.error]).toEqual([KEY_PROBLEMS[keyProblem], KEY_PROBLEMS[keyProblem]])
     expect(fetch).not.toHaveBeenCalled()
   })
 })
