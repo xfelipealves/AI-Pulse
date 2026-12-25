@@ -1,6 +1,9 @@
 import { describe, expect, it } from 'vitest'
+import type { FetchJson } from '../src/main/providers/http'
+import { loadCursor } from '../src/main/providers/cursor'
 import type { Account, Snapshot } from '../src/shared/types'
 import { buildSnapshot, menuBarTitle, type Loader } from '../src/main/snapshot'
+import { idToken } from './helpers'
 
 const account = (overrides: Partial<Account>): Account => ({ id: 'x', provider: 'codex', active: true, windows: [], ...overrides })
 const window = (usedPercent: number) => ({ label: '5h', usedPercent })
@@ -64,6 +67,17 @@ describe('buildSnapshot', () => {
     const previous: Snapshot = { generatedAt: at(0), accounts: [account({ id: 'claude:system', provider: 'claude', email: 'ada@example.com', windows: [window(91)] })] }
     const next = await buildSnapshot([loader(async () => [account({ id: 'claude:system', provider: 'claude', email: 'bo@example.com', error: 'Usage unavailable' })])], previous)
     expect(next.accounts[0]).toMatchObject({ windows: [], error: 'Usage unavailable' })
+  })
+
+  it('never shows the values of whoever used the Cursor CLI before, whose email is not known yet', async () => {
+    const cursor = (user: string, fetch: FetchJson) =>
+      loader(() => loadCursor({ home: '/nowhere', readKeychain: async () => idToken({ sub: `auth0|${user}` }), readAppState: async () => undefined, fetch }), 'cursor')
+    const online: FetchJson = async (url) => (url.endsWith('/auth/me') ? { email: 'ada@example.com' } : { individualUsage: { plan: { totalPercentUsed: 91 } } })
+    const offline: FetchJson = async () => Promise.reject(new TypeError('fetch failed'))
+    const previous = await buildSnapshot([cursor('ada', online)], undefined)
+
+    expect((await buildSnapshot([cursor('ada', offline)], previous)).accounts).toMatchObject([{ email: 'ada@example.com', windows: [{ usedPercent: 91 }] }])
+    expect((await buildSnapshot([cursor('bo', offline)], previous)).accounts).toMatchObject([{ email: undefined, windows: [], error: 'Usage unavailable' }])
   })
 
   it('prefers recent live values over older local ones, and newer local ones over old live values', async () => {
