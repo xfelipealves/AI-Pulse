@@ -51,7 +51,8 @@ export function createPoller(options: PollerOptions): { start: () => void; stop:
 
   const nudge = (): void => {
     if (cancelNudge || stopped) return
-    const wait = Math.max(0, lastLoad + options.minGapMs - now())
+    // Never more than the gap: the clock may have been set back since the last load.
+    const wait = Math.min(options.minGapMs, Math.max(0, lastLoad + options.minGapMs - now()))
     cancelNudge = setTimer(() => {
       cancelNudge = undefined
       void refresh()

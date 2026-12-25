@@ -52,6 +52,21 @@ describe('createPoller', () => {
     expect(load).toHaveBeenCalledTimes(2)
   })
 
+  it('still loads soon after activity when the clock is set back', async () => {
+    const clock = fakeTimers()
+    let setBack = 0
+    const load = vi.fn(async () => undefined)
+    const poller = createPoller({ load, intervalMs: 300_000, minGapMs: 20_000, setTimer: clock.setTimer, now: () => clock.now() - setBack })
+    poller.start()
+    await clock.advance(0)
+
+    setBack = 24 * 60 * 60_000
+    poller.nudge()
+    await clock.advance(20_000)
+
+    expect(load).toHaveBeenCalledTimes(2)
+  })
+
   it('never overlaps loads, and stops scheduling after stop()', async () => {
     const clock = fakeTimers()
     let release!: () => void
