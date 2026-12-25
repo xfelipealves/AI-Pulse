@@ -48,7 +48,7 @@ type RunLoginOptions = {
   binary: string
   args: string[]
   env: NodeJS.ProcessEnv
-  /** Output that means the CLI now waits for a pasted code. */
+  /** Output that means the CLI now waits for a pasted code, or for another one. */
   codePrompt?: RegExp
   onUrl: (url: string) => void
   onNeedsCode: () => void
@@ -61,7 +61,7 @@ export function runLogin(options: RunLoginOptions): LoginProcess {
   const child = spawn(options.binary, options.args, { env: { ...options.env, PATH: augmentedPath(options.env) }, stdio: ['pipe', 'pipe', 'pipe'] })
   let output = ''
   let sentUrl: string | undefined
-  let codeRequested = false
+  let sincePrompt = ''
   let finished = false
   const timer = setTimeout(() => child.kill(), options.timeoutMs ?? 10 * 60_000)
 
@@ -73,8 +73,9 @@ export function runLogin(options: RunLoginOptions): LoginProcess {
       sentUrl = url
       options.onUrl(url)
     }
-    if (options.codePrompt?.test(output) && !codeRequested) {
-      codeRequested = true
+    sincePrompt = `${sincePrompt}${chunk.toString('utf8')}`.slice(-20_000)
+    if (options.codePrompt?.test(sincePrompt)) {
+      sincePrompt = ''
       options.onNeedsCode()
     }
   }
