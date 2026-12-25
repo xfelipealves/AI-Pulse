@@ -2,7 +2,7 @@ import { readFile } from 'node:fs/promises'
 import path from 'node:path'
 import type { Account, UsageWindow } from '../../shared/types'
 import { KEY_PROBLEMS, type SavedKey } from '../settings'
-import { fetchJson, isAuthError, record, text, percent, type FetchJson } from './http'
+import { failureMessage, fetchJson, record, text, percent, type FetchJson } from './http'
 
 const USAGE_URL = 'https://opencode.ai/zen/go/v1/usage'
 const WINDOWS: Array<[key: string, label: string]> = [
@@ -28,7 +28,7 @@ export async function loadOpenCode(options: OpenCodeOptions): Promise<Account[]>
   try {
     return [{ ...account, windows: parseUsage(await (options.fetch ?? fetchJson)(USAGE_URL, { Authorization: `Bearer ${key}` }), (options.now ?? Date.now)()) }]
   } catch (error) {
-    return [{ ...account, error: isAuthError(error) ? 'The OpenCode Go API key was rejected.' : 'Usage unavailable' }]
+    return [{ ...account, error: failureMessage(error, 'The OpenCode Go API key was rejected.') }]
   }
 }
 

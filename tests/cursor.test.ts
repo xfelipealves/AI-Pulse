@@ -44,12 +44,18 @@ describe('loadCursor', () => {
   it('uses the Cursor app login when the CLI left an expired or unreadable token behind', async () => {
     const appToken = idToken({ sub: 'google-oauth2|user_app' })
     const readAppState = async () => ({ accessToken: appToken, email: 'app@example.com' })
+    let status = 401
     const fetch = vi.fn(async (url: string, headers: Record<string, string>) => {
-      if (!headers.Cookie.includes('user_app')) throw new HttpError(401)
+      if (!headers.Cookie.includes('user_app')) throw new HttpError(status)
       return url.endsWith('/auth/me') ? { email: 'app@example.com' } : summary
     })
 
-    for (const cliToken of [token, 'not-a-jwt']) {
+    for (const [cliToken, answer] of [
+      [token, 401],
+      [token, 403],
+      ['not-a-jwt', 401]
+    ] as const) {
+      status = answer
       const accounts = await loadCursor({ home: '/nowhere', readKeychain: async () => cliToken, readAppState, fetch })
       expect(accounts).toMatchObject([{ email: 'app@example.com', windows: [{ usedPercent: 51.07 }, {}, {}] }])
       expect(accounts[0].error).toBeUndefined()

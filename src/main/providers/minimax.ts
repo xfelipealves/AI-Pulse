@@ -1,6 +1,6 @@
 import type { Account, UsageWindow } from '../../shared/types'
 import { KEY_PROBLEMS, type SavedKey } from '../settings'
-import { fetchJson, isAuthError, percent, record, text, type FetchJson } from './http'
+import { failureMessage, fetchJson, percent, record, text, type FetchJson } from './http'
 
 const API_BASE = { global: 'https://api.minimax.io', cn: 'https://api.minimaxi.com' }
 const REMAINS_PATH = '/v1/api/openplatform/coding_plan/remains'
@@ -21,7 +21,7 @@ export async function loadMiniMax(options: MiniMaxOptions): Promise<Account[]> {
     if (typeof status === 'number' && status !== 0) return [{ ...account, error: text(record(body?.base_resp)?.status_msg) ?? 'Usage unavailable' }]
     return [{ ...account, plan: text(body?.current_subscribe_title) ?? text(body?.plan_name) ?? account.plan, windows: parseRemains(body) }]
   } catch (error) {
-    return [{ ...account, error: isAuthError(error) ? 'The MiniMax API key was rejected.' : 'Usage unavailable' }]
+    return [{ ...account, error: failureMessage(error, 'The MiniMax API key was rejected.') }]
   }
 }
 

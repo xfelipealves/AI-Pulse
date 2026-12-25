@@ -2,7 +2,7 @@ import path from 'node:path'
 import type { Account, UsageWindow } from '../../shared/types'
 import { groupLogins, readProfiles } from './codexProfiles'
 import type { SessionScanOptions, UsageSample } from './codexSessions'
-import { capitalize, fetchJson, isAuthError, percent, record, text, windowLabel, type FetchJson } from './http'
+import { HttpError, capitalize, failureMessage, fetchJson, percent, record, text, windowLabel, type FetchJson } from './http'
 
 const USAGE_URL = 'https://chatgpt.com/backend-api/wham/usage'
 
@@ -46,12 +46,12 @@ export async function loadCodex(options: CodexOptions): Promise<Account[]> {
         windows: []
       }
       try {
-        if (!profile.accessToken) throw new Error('missing token')
+        if (!profile.accessToken) throw new HttpError(401)
         return { ...base, ...parseUsage(await (options.fetch ?? fetchJson)(USAGE_URL, { Authorization: `Bearer ${profile.accessToken}`, 'ChatGPT-Account-Id': login.accountId })) }
       } catch (error) {
         const sample = (await samples()).get(login.id)
         if (sample) return { ...base, windows: sampleWindows(sample), updatedAt: sample.sampledAt, local: true }
-        return { ...base, error: isAuthError(error) || !profile.accessToken ? 'Login expired. Sign in to this account with Codex.' : 'Usage unavailable' }
+        return { ...base, error: failureMessage(error, 'Login expired. Sign in to this account with Codex.') }
       }
     })
   )
