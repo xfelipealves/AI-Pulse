@@ -1,6 +1,6 @@
 {
   "name": "ai-pulse",
-  "version": "0.3.0",
+  "version": "0.3.1",
   "private": true,
   "description": "A macOS menu bar monitor for Codex, Claude Code and Cursor usage limits.",
   "author": "Felipe Alves",
