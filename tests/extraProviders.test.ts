@@ -146,6 +146,7 @@ describe('a saved API key that cannot be used', () => {
     const [opencode] = await loadOpenCode({ home: await tempDir(), keyProblem, env: { OPENCODE_API_KEY: 'another-account' }, fetch })
     const [minimax] = await loadMiniMax({ keyProblem, region: 'global', fetch })
 
+    expect(KEY_PROBLEMS[keyProblem]).toContain('saved API key')
     expect([opencode.error, minimax.error]).toEqual([KEY_PROBLEMS[keyProblem], KEY_PROBLEMS[keyProblem]])
     expect(fetch).not.toHaveBeenCalled()
   })

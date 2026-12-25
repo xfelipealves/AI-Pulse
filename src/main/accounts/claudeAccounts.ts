@@ -39,9 +39,9 @@ export async function claudeConfigDirFor(managedRoot: string, id: string | undef
   return directory
 }
 
-export async function removeClaudeAccount(home: string, managedRoot: string, id: string): Promise<void> {
+export async function removeClaudeAccount(home: string, managedRoot: string, id: string, forget: (service: string) => Promise<void> = deleteKeychain): Promise<void> {
   const login = (await listClaudeLogins(home, managedRoot)).find((candidate) => candidate.id === id)
   if (!login?.configDir) throw new Error('The system Claude login cannot be removed here')
-  await deleteKeychain(login.keychainService)
+  await forget(login.keychainService)
   await rm(login.configDir, { recursive: true, force: true })
 }

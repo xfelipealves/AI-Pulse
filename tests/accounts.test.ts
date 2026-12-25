@@ -1,9 +1,9 @@
 import { chmod, mkdir, readFile, readdir, writeFile } from 'node:fs/promises'
 import path from 'node:path'
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 import { augmentedPath, findBinary, firstUrl } from '../src/main/accounts/cli'
 import { activateCodexAccount, listCodexAccounts, removeCodexAccount, storeCodexLogin } from '../src/main/accounts/codexAccounts'
-import { claudeConfigDirFor, listClaudeAccounts } from '../src/main/accounts/claudeAccounts'
+import { claudeConfigDirFor, listClaudeAccounts, removeClaudeAccount } from '../src/main/accounts/claudeAccounts'
 import { keychainServiceFor } from '../src/main/providers/claude'
 import { readKeychain } from '../src/main/providers/keychain'
 import { member, tempDir, writeAuth } from './helpers'
@@ -158,6 +158,30 @@ describe('Claude accounts', () => {
       ['claude:with-email', 'work@example.com'],
       ['claude:with-token', undefined]
     ])
+  })
+})
+
+describe('removeClaudeAccount', () => {
+  it('deletes the folder and the Keychain item of that login only', async () => {
+    const root = await tempDir()
+    for (const name of ['account-a', 'account-b']) await mkdir(path.join(root, name))
+    const forget = vi.fn(async () => undefined)
+
+    await removeClaudeAccount('/nowhere', root, 'claude:account-a', forget)
+
+    expect(forget.mock.calls).toEqual([[keychainServiceFor(path.join(root, 'account-a'))]])
+    expect(await readdir(root)).toEqual(['account-b'])
+  })
+
+  it('never touches the system login, or anything that is not a listed login', async () => {
+    const root = path.join(await tempDir(), 'claude-accounts')
+    await mkdir(path.join(root, 'account-a'), { recursive: true })
+    const forget = vi.fn(async () => undefined)
+
+    for (const id of ['claude:system', 'claude:..', 'claude:', 'claude:account-a/..', 'claude:account-x']) await expect(removeClaudeAccount('/nowhere', root, id, forget)).rejects.toThrow()
+
+    expect(forget).not.toHaveBeenCalled()
+    expect(await readdir(root)).toEqual(['account-a'])
   })
 })
 
