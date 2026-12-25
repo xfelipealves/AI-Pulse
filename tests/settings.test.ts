@@ -1,6 +1,6 @@
 import { readFile } from 'node:fs/promises'
 import path from 'node:path'
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 import { DEFAULT_SETTINGS, createSettingsStore, normalizeSettings } from '../src/main/settings'
 import { tempDir } from './helpers'
 
@@ -24,12 +24,12 @@ describe('settings', () => {
     await store.setSecret('minimaxApiKey', '  sk-123  ')
 
     expect((await store.load()).refreshSeconds).toBe(120)
-    expect(await store.secret('minimaxApiKey')).toBe('sk-123')
+    expect(await store.secret('minimaxApiKey')).toEqual({ apiKey: 'sk-123' })
     expect(await readFile(path.join(directory, 'secrets.json'), 'utf8')).not.toContain('sk-123')
     expect(await store.secretPresence()).toEqual({ opencodeApiKey: false, minimaxApiKey: true })
 
     await store.setSecret('minimaxApiKey', null)
-    expect(await store.secret('minimaxApiKey')).toBeUndefined()
+    expect(await store.secret('minimaxApiKey')).toEqual({})
   })
 
   it('applies changes made at the same time in order, without losing any', async () => {
@@ -39,7 +39,7 @@ describe('settings', () => {
     await Promise.all([store.setSecret('opencodeApiKey', 'one'), store.setSecret('minimaxApiKey', 'two')])
 
     expect((await store.load()).refreshSeconds).toBe(120)
-    expect([await store.secret('opencodeApiKey'), await store.secret('minimaxApiKey')]).toEqual(['one', 'two'])
+    expect([await store.secret('opencodeApiKey'), await store.secret('minimaxApiKey')]).toEqual([{ apiKey: 'one' }, { apiKey: 'two' }])
   })
 
   it('keeps working after a change fails, and keeps the other keys', async () => {
@@ -55,6 +55,34 @@ describe('settings', () => {
     await expect(store.setSecret('minimaxApiKey', 'refused')).rejects.toThrow('Keychain denied')
     await store.setSecret('minimaxApiKey', 'two')
 
-    expect([await store.secret('opencodeApiKey'), await store.secret('minimaxApiKey')]).toEqual(['one', 'two'])
+    expect([await store.secret('opencodeApiKey'), await store.secret('minimaxApiKey')]).toEqual([{ apiKey: 'one' }, { apiKey: 'two' }])
+  })
+
+  it('does not wait for an unanswered Keychain prompt, and asks only once', async () => {
+    let answer: (plain: string) => void = () => undefined
+    const prompt = new Promise<string>((resolve) => (answer = resolve))
+    const decrypt = vi.fn(() => prompt)
+    const onLateAnswer = vi.fn()
+    const store = createSettingsStore(await tempDir(), { ...cipher, decrypt }, { patienceMs: 5, onLateAnswer })
+    await store.setSecret('opencodeApiKey', 'one')
+
+    expect(await store.secret('opencodeApiKey')).toEqual({ keyProblem: 'waiting' })
+    expect(await store.secret('opencodeApiKey')).toEqual({ keyProblem: 'waiting' })
+    expect(decrypt).toHaveBeenCalledTimes(1)
+    expect(onLateAnswer).not.toHaveBeenCalled()
+
+    answer('one')
+    await vi.waitFor(() => expect(onLateAnswer).toHaveBeenCalledTimes(1))
+    expect(await store.secret('opencodeApiKey')).toEqual({ apiKey: 'one' })
+    expect(onLateAnswer).toHaveBeenCalledTimes(1)
+  })
+
+  it('saves settings while an API key waits for a Keychain prompt', async () => {
+    const store = createSettingsStore(await tempDir(), { ...cipher, encrypt: () => new Promise(() => undefined) })
+    void store.setSecret('opencodeApiKey', 'one')
+
+    await store.save({ ...DEFAULT_SETTINGS, refreshSeconds: 300 })
+
+    expect((await store.load()).refreshSeconds).toBe(300)
   })
 })

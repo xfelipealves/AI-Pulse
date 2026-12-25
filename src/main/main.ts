@@ -34,7 +34,7 @@ const here = path.dirname(fileURLToPath(import.meta.url))
 const { home, dataDir } = foldersFor(DEMO, { home: homedir(), dataDir: app.getPath('userData') }, tmpdir())
 const codexHome = path.join(home, '.codex')
 const sessions = createSessionReader()
-const store = createSettingsStore(dataDir, keychainCipher(safeStorage))
+const store = createSettingsStore(dataDir, keychainCipher(safeStorage), { onLateAnswer: () => void poller.refresh() })
 const accounts = createAccountManager({
   home,
   codexHome,
@@ -57,8 +57,8 @@ const loaders: Record<ProviderId, Loader['load']> = {
   claude: () => loadClaude({ home, managedRoot: accounts.claudeRoot }),
   cursor: () => loadCursor({ home }),
   gemini: () => loadGemini({ home }),
-  opencode: async () => loadOpenCode({ home, apiKey: await store.secret('opencodeApiKey') }),
-  minimax: async () => loadMiniMax({ apiKey: await store.secret('minimaxApiKey'), region: settings.minimaxRegion })
+  opencode: async () => loadOpenCode({ home, ...(await store.secret('opencodeApiKey')) }),
+  minimax: async () => loadMiniMax({ ...(await store.secret('minimaxApiKey')), region: settings.minimaxRegion })
 }
 
 const poller = createPoller({

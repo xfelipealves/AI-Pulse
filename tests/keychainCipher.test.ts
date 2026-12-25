@@ -34,7 +34,7 @@ async function storeWith(secrets: object) {
 describe('saved API keys', () => {
   it('reads a key saved by 0.3.0', async () => {
     const { store } = await storeWith({ minimaxApiKey: SAVED_BY_0_3_0 })
-    expect(await store.secret('minimaxApiKey')).toBe('invented-key')
+    expect(await store.secret('minimaxApiKey')).toEqual({ apiKey: 'invented-key' })
   })
 
   it('saves keys as 0.3.0 did, so going back to it keeps them', async () => {
@@ -45,7 +45,7 @@ describe('saved API keys', () => {
 
   it('treats a key it cannot decrypt as missing, and leaves it saved', async () => {
     const { store, saved } = await storeWith({ minimaxApiKey: 'bm90IGEga2V5' })
-    expect(await store.secret('minimaxApiKey')).toBeUndefined()
+    expect(await store.secret('minimaxApiKey')).toEqual({})
     expect(await saved()).toEqual({ minimaxApiKey: 'bm90IGEga2V5' })
   })
 })
