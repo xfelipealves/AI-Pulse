@@ -94,9 +94,28 @@ describe('loadClaude', () => {
     const readLocked = async (): Promise<string> => Promise.reject(new Error('locked'))
     const options = { home, managedRoot, fetch: async () => usage(1), now: () => NOW, userAgent: async () => 'ua' }
 
-    await expect(loadClaude({ ...options, readKeychain: readLocked, readCredentialsFile: async () => undefined })).rejects.toThrow('locked')
+    const unread = await loadClaude({ ...options, readKeychain: readLocked, readCredentialsFile: async () => undefined })
+    expect(unread.map((account) => [account.email, account.error])).toEqual([
+      ['me@example.com', 'Usage unavailable'],
+      ['work@example.com', 'Usage unavailable']
+    ])
+    await expect(loadClaude({ ...options, home: '/nowhere', managedRoot: '/nowhere', readKeychain: readLocked, readCredentialsFile: async () => undefined })).rejects.toThrow('locked')
     const [system] = await loadClaude({ ...options, managedRoot: '/nowhere', readKeychain: readLocked, readCredentialsFile: async () => credentials('file-token') })
     expect(system.windows).toHaveLength(2)
+  })
+
+  it('keeps the other logins when the Keychain fails for one', async () => {
+    const { home, managedRoot } = await setup()
+    await addManaged(managedRoot, 'account-a', 'work@example.com')
+    await mkdir(path.join(managedRoot, 'account-new'), { recursive: true })
+    const readKeychain = async (service: string): Promise<string> => (service === 'Claude Code-credentials' ? credentials('t') : Promise.reject(new Error('timeout')))
+
+    const accounts = await loadClaude({ home, managedRoot, readKeychain, fetch: async () => usage(6), now: () => NOW, userAgent: async () => 'ua' })
+
+    expect(accounts.map((account) => [account.id, account.error, account.windows.length])).toEqual([
+      ['claude:system', undefined, 2],
+      ['claude:account-a', 'Usage unavailable', 0]
+    ])
   })
 
   it('falls back to the credentials file and returns nothing without any login', async () => {
