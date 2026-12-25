@@ -1,7 +1,10 @@
+import { execFileSync, spawn } from 'node:child_process'
+import { mkdir, writeFile } from 'node:fs/promises'
+import path from 'node:path'
 import { describe, expect, it, vi } from 'vitest'
 import { loadCursor, parseUsage, userIdFromToken } from '../src/main/providers/cursor'
 import { HttpError } from '../src/main/providers/http'
-import { idToken } from './helpers'
+import { idToken, tempDir } from './helpers'
 
 const token = idToken({ sub: 'google-oauth2|user_123' })
 const summary = {
@@ -39,6 +42,29 @@ describe('loadCursor', () => {
     const fetch = vi.fn(async (url: string) => (url.endsWith('/auth/me') ? Promise.reject(new HttpError(500)) : summary))
     const [account] = await loadCursor({ home: '/nowhere', readKeychain: async () => undefined, readAppState: async () => ({ accessToken: token, email: 'app@example.com' }), fetch })
     expect(account.email).toBe('app@example.com')
+  })
+
+  it("reads the Cursor app's own database, also while Cursor is writing to it", async () => {
+    const home = await tempDir()
+    const folder = path.join(home, 'Library/Application Support/Cursor/User/globalStorage')
+    const database = path.join(folder, 'state.vscdb')
+    await mkdir(folder, { recursive: true })
+    const load = (): ReturnType<typeof loadCursor> => loadCursor({ home, readKeychain: async () => undefined, fetch: async () => Promise.reject(new HttpError(500)) })
+    expect(await load()).toEqual([])
+
+    const rows = { accessToken: token, cachedEmail: "o'neil@example.com", other: 'x' }
+    const inserts = Object.entries(rows).map(([key, value]) => `insert into ItemTable values ('cursorAuth/${key}', '${value.replaceAll("'", "''")}');`)
+    execFileSync('/usr/bin/sqlite3', [database, `create table ItemTable (key text, value blob); ${inserts.join(' ')}`])
+    expect(await load()).toMatchObject([{ id: 'cursor:user_123', email: "o'neil@example.com" }])
+
+    const writer = spawn('/usr/bin/sqlite3', [database], { stdio: ['pipe', 'pipe', 'inherit'] })
+    writer.stdin.write('begin exclusive; select 1;\n')
+    await new Promise((resolve) => writer.stdout.once('data', resolve))
+    setTimeout(() => writer.stdin.end('commit;\n'), 300)
+    expect(await load()).toHaveLength(1)
+
+    await writeFile(database, 'not a database')
+    await expect(load()).rejects.toThrow('The Cursor database could not be read')
   })
 
   it('uses the Cursor app login when the CLI left an expired or unreadable token behind', async () => {
