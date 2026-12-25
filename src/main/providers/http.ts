@@ -39,13 +39,14 @@ const LONGEST_GUESS_MS = 15 * 60_000
  * 1, 2, 4, 8 and then 15 minutes without that header. Each URL and login waits on its own.
  */
 export function withBackoff(fetch: FetchJson, now: () => number = Date.now): FetchJson {
-  const waits = new Map<string, { until: number; next: number }>()
+  const waits = new Map<string, { since: number; until: number; next: number }>()
   return async (url, headers, body) => {
     const key = createHash('sha256')
       .update(JSON.stringify([url, headers]))
       .digest('hex')
     const wait = waits.get(key)
-    if (wait && now() < wait.until) throw new HttpError(429, wait.until - now())
+    // Before `since`, the clock was set back and the time left is unknown, so ask again.
+    if (wait && now() >= wait.since && now() < wait.until) throw new HttpError(429, wait.until - now())
     try {
       const result = await fetch(url, headers, body)
       waits.delete(key)
@@ -53,7 +54,7 @@ export function withBackoff(fetch: FetchJson, now: () => number = Date.now): Fet
     } catch (error) {
       if (error instanceof HttpError && error.status === 429) {
         const guess = wait?.next ?? FIRST_WAIT_MS
-        waits.set(key, { until: now() + Math.min(error.retryAfterMs ?? guess, LONGEST_WAIT_MS), next: Math.min(guess * 2, LONGEST_GUESS_MS) })
+        waits.set(key, { since: now(), until: now() + Math.min(error.retryAfterMs ?? guess, LONGEST_WAIT_MS), next: Math.min(guess * 2, LONGEST_GUESS_MS) })
       }
       throw error
     }

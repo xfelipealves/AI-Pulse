@@ -110,6 +110,16 @@ describe('withBackoff', () => {
     expect(answer).toHaveBeenCalledTimes(3)
   })
 
+  it('does not wait for days when the clock is set back', async () => {
+    const { answer, call, wait } = setup()
+    await call()
+    wait(-24 * 60 * 60_000)
+    await call()
+    expect(answer).toHaveBeenCalledTimes(2)
+    await call()
+    expect(answer).toHaveBeenCalledTimes(2)
+  })
+
   it('starts over after a success, and does not hold back other logins or errors', async () => {
     const { answer, call, wait } = setup()
     await call()
