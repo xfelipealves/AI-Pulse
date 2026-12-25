@@ -147,6 +147,8 @@ function updateTrayTitle(): void {
 
 function showWindow(nearTray: boolean): void {
   if (!window) return
+  // The page's process can end while the app runs for days, such as when memory runs out. The window would stay empty.
+  if (window.webContents.isCrashed()) window.webContents.reload()
   const trayBounds = tray?.getBounds()
   if (nearTray && trayBounds && trayBounds.width > 0 && trayBounds.height > 0) {
     const center = { x: Math.round(trayBounds.x + trayBounds.width / 2), y: Math.round(trayBounds.y + trayBounds.height / 2) }
