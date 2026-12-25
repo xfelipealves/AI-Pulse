@@ -85,13 +85,21 @@ export function createAccountManager(options: AccountManagerOptions) {
       if (!accountId && configDir) await deleteDirectory(configDir)
     }
     if (signIn !== current) return discard()
+    let asked = false
     signIn.process = runLogin({
       binary,
       args: ['auth', 'login'],
       env: configDir ? { ...process.env, CLAUDE_CONFIG_DIR: configDir } : { ...process.env },
-      codePrompt: /paste code/i,
+      // Claude Code keeps waiting after "That doesn't look like the full code."
+      codePrompt: /paste code|full code/i,
       onUrl: (url) => update(signIn, { url }),
-      onNeedsCode: () => update(signIn, { status: 'needs-code', message: 'After signing in, paste the code shown in the browser.' }),
+      onNeedsCode: () => {
+        update(signIn, {
+          status: 'needs-code',
+          message: asked ? 'That code is not complete. Copy all of it, including the # in the middle.' : 'After signing in, paste the code shown in the browser.'
+        })
+        asked = true
+      },
       onExit: (ok) => {
         if (ok) return finish(signIn, 'done', 'Account saved.')
         void discard().then(() => finish(signIn, 'error', FAILED))

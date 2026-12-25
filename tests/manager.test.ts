@@ -73,6 +73,24 @@ describe('signing in', () => {
     expect(await entries('claude-accounts')).toHaveLength(1)
   })
 
+  it('asks again when Claude Code says the code is not complete', async () => {
+    await fakeCli(
+      'claude',
+      'printf "Paste code here if prompted > "; while read code; do case "$code" in *"#"*) exit 0;; *) echo "That does not look like the full code. Copy all of it.";; esac; done'
+    )
+    const { manager, states, reaches } = await setup()
+
+    await manager.startLogin('claude')
+    await reaches('needs-code')
+    manager.submitCode('half')
+    expect(states.at(-1)?.status).toBe('running')
+    await reaches('needs-code')
+    expect(states.at(-1)?.message).toMatch(/not complete/)
+
+    manager.submitCode('half#other-half')
+    await reaches('done')
+  })
+
   it('stays quiet after a cancelled login ends', async () => {
     await fakeCli('claude', 'echo https://example.com/login; exec sleep 30')
     const { manager, states, onAccountsChanged, entries } = await setup()
