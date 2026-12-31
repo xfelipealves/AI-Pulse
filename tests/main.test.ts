@@ -4,6 +4,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 const shown = vi.hoisted(() => ({
   title: '',
   refreshes: 0,
+  page: '',
   work: (): void => undefined
 }))
 
@@ -19,7 +20,7 @@ vi.mock('electron', async () => {
   const nothing = (): void => undefined
   class BrowserWindow extends EventEmitter {
     webContents = Object.assign(new EventEmitter(), { send: () => shown.refreshes++, setWindowOpenHandler: nothing })
-    loadURL = async (): Promise<void> => undefined
+    loadURL = async (url: string): Promise<void> => void (shown.page = url)
     loadFile = this.loadURL
   }
   class Tray extends EventEmitter {
@@ -40,9 +41,11 @@ vi.mock('electron', async () => {
 })
 
 /** Starts the app in demo mode, which never reads real logins, settings or API keys. */
-async function start(): Promise<void> {
+async function start(isPackaged = true): Promise<void> {
   vi.resetModules()
   vi.stubEnv('AI_PULSE_DEMO', '1')
+  const { app } = await import('electron')
+  Object.assign(app, { isPackaged })
   await import('../src/main/main')
   await vi.waitFor(() => expect(shown).toMatchObject({ title: 'Codex 63% · Claude 74%', refreshes: 1 }))
 }
@@ -51,7 +54,7 @@ afterEach(async () => {
   const { app } = await import('electron')
   app.emit('before-quit')
   app.removeAllListeners()
-  Object.assign(shown, { title: '', refreshes: 0 })
+  Object.assign(shown, { title: '', refreshes: 0, page: '' })
   vi.useRealTimers()
   vi.unstubAllEnvs()
 })
@@ -65,5 +68,17 @@ describe('the app', () => {
       await vi.advanceTimersByTimeAsync(1_000)
     }
     expect(shown.refreshes).toBe(1 + 10)
+  })
+
+  it('opens its own page once installed, whatever the environment says', async () => {
+    vi.stubEnv('ELECTRON_RENDERER_URL', 'http://127.0.0.1:5173')
+    await start()
+    expect(shown.page).toMatch(/\/renderer\/index\.html$/)
+  })
+
+  it('opens the page of the development server in a development run', async () => {
+    vi.stubEnv('ELECTRON_RENDERER_URL', 'http://127.0.0.1:5173')
+    await start(false)
+    expect(shown.page).toBe('http://127.0.0.1:5173')
   })
 })

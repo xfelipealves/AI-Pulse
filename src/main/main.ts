@@ -129,7 +129,9 @@ function createWindow(): BrowserWindow {
     created.hide()
   })
   keepOnOwnPage(created.webContents, (url) => void shell.openExternal(url))
-  if (process.env.ELECTRON_RENDERER_URL) void created.loadURL(process.env.ELECTRON_RENDERER_URL)
+  // Set by `npm run dev`. The installed app ignores it, since the page loaded here can read and change the accounts.
+  const devServer = app.isPackaged ? undefined : process.env.ELECTRON_RENDERER_URL
+  if (devServer) void created.loadURL(devServer)
   else void created.loadFile(path.join(here, '../renderer/index.html'))
   return created
 }
