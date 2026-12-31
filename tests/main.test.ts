@@ -1,6 +1,8 @@
 import type { MenuItemConstructorOptions } from 'electron'
 import type { EventEmitter } from 'node:events'
 import { afterEach, describe, expect, it, vi } from 'vitest'
+import { CHANNELS } from '../src/shared/ipc'
+import type { SettingsState } from '../src/shared/types'
 
 /** What the app did with the fakes below. `work` reports that a CLI wrote a file. */
 const shown = vi.hoisted(() => ({
@@ -14,6 +16,8 @@ const shown = vi.hoisted(() => ({
   askedAgain: [] as string[],
   /** The start of the app, in order. */
   steps: [] as string[],
+  /** What the page may ask of the app. */
+  handlers: {} as Record<string, (event: unknown, ...values: unknown[]) => unknown>,
   work: (): void => undefined
 }))
 
@@ -55,7 +59,7 @@ vi.mock('electron', async () => {
     BrowserWindow,
     Tray,
     app: Object.assign(new EventEmitter(), { setName: nothing, getPath: () => '/nowhere', getVersion: () => '9.8.7', whenReady: async () => void shown.steps.push('ready') }),
-    ipcMain: { handle: nothing },
+    ipcMain: { handle: (channel: string, handler: (typeof shown.handlers)[string]) => void (shown.handlers[channel] = handler) },
     nativeImage: { createEmpty: () => ({ addRepresentation: nothing, setTemplateImage: nothing }) },
     Menu: {
       buildFromTemplate: (template: MenuItemConstructorOptions[]) => {
@@ -137,6 +141,29 @@ describe('the app', () => {
     vi.stubEnv('ELECTRON_RENDERER_URL', 'http://127.0.0.1:5173')
     await start(false)
     expect(shown.page).toBe('http://127.0.0.1:5173')
+  })
+
+  it('opens only https links that its page asks for', async () => {
+    await start()
+    const open = shown.handlers[CHANNELS.openExternal]
+    for (const url of ['file:///etc/hosts', 'http://example.com/', 'javascript:alert(1)', undefined]) await open({}, url)
+    expect(shown.browser).toBe('')
+    await open({}, 'https://example.com/')
+    expect(shown.browser).toBe('https://example.com/')
+  })
+
+  it('saves nothing under a name that is not one of its API keys', async () => {
+    await start()
+    await expect(shown.handlers[CHANNELS.setSecret]({}, '__proto__', 'invented')).rejects.toThrow('Unknown secret')
+  })
+
+  it('empties the menu bar as soon as the user turns the numbers off', async () => {
+    await start()
+    const { settings } = (await shown.handlers[CHANNELS.getSettings]({})) as SettingsState
+    const saved = shown.handlers[CHANNELS.saveSettings]({}, { ...settings, showInMenuBar: false })
+    // Not only after the refresh that follows.
+    expect(shown.title).toBe('')
+    await saved
   })
 
   it('shows its version in the right-click menu, with the way to a newer one', async () => {

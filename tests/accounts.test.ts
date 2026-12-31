@@ -1,4 +1,4 @@
-import { chmod, mkdir, readFile, readdir, writeFile } from 'node:fs/promises'
+import { chmod, mkdir, readFile, readdir, stat, writeFile } from 'node:fs/promises'
 import path from 'node:path'
 import { describe, expect, it, vi } from 'vitest'
 import { augmentedPath, findBinary, firstUrl } from '../src/main/accounts/cli'
@@ -93,6 +93,20 @@ describe('Codex accounts', () => {
     await storeCodexLogin(home, again)
     expect((await readdir(path.join(home, 'auth-profiles'))).sort()).toEqual(['a.json', 'loginB.json', 'new.person.json'])
     await expect(readdir(again)).rejects.toThrow()
+  })
+
+  it('keeps the logins that it copies readable only by the user', async () => {
+    const home = await tempDir()
+    await writeAuth(path.join(home, 'auth.json'), 'acct-a', { email: 'a@example.com' })
+    const login = await tempDir()
+    await writeAuth(path.join(login, 'auth.json'), 'acct-b', { email: 'b@example.com' })
+
+    await storeCodexLogin(home, login)
+    await activateCodexAccount(home, 'codex:acct-b')
+
+    const permissions = async (file: string): Promise<string> => ((await stat(path.join(home, file))).mode & 0o777).toString(8)
+    for (const file of ['auth.json', 'auth-profiles/a.json', 'auth-profiles/b.json']) expect(await permissions(file)).toBe('600')
+    expect(await permissions('auth-profiles')).toBe('700')
   })
 })
 

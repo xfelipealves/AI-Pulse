@@ -1,4 +1,4 @@
-import { chmod, mkdir, readFile, rm, symlink, writeFile } from 'node:fs/promises'
+import { chmod, mkdir, readFile, rm, stat, symlink, writeFile } from 'node:fs/promises'
 import path from 'node:path'
 import { describe, expect, it, vi } from 'vitest'
 import { DEFAULT_SETTINGS, createSettingsStore, normalizeSettings, wasOpenedBefore } from '../src/main/settings'
@@ -27,6 +27,7 @@ describe('settings', () => {
     expect((await store.load()).refreshSeconds).toBe(120)
     expect(await store.secret('minimaxApiKey')).toEqual({ apiKey: 'sk-123' })
     expect(await readFile(path.join(directory, 'secrets.json'), 'utf8')).not.toContain('sk-123')
+    expect((await stat(path.join(directory, 'secrets.json'))).mode & 0o777).toBe(0o600)
     expect(await store.secretPresence()).toEqual({ opencodeApiKey: false, minimaxApiKey: true })
 
     await store.setSecret('minimaxApiKey', null)
