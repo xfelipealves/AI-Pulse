@@ -1,4 +1,4 @@
-import { mkdir, symlink, writeFile } from 'node:fs/promises'
+import { mkdir, readFile, symlink, writeFile } from 'node:fs/promises'
 import path from 'node:path'
 import { describe, expect, it, vi } from 'vitest'
 import { findGeminiOAuthClient, loadGemini, parseQuota } from '../src/main/providers/gemini'
@@ -42,16 +42,26 @@ describe('loadGemini', () => {
     ])
   })
 
-  it('renews an expired token in memory, and explains a missing license', async () => {
-    const fetch = vi.fn(async (url: string, headers: Record<string, string>, body?: unknown) => {
-      if (url === 'https://oauth2.googleapis.com/token') return { access_token: 'new', expires_in: 3600, body }
-      expect(headers.Authorization).toBe('Bearer new')
+  it('renews an expired token in memory once an hour, and explains a missing license', async () => {
+    const home = await geminiHome(NOW - 1)
+    const saved = await readFile(path.join(home, '.gemini/oauth_creds.json'), 'utf8')
+    let renewals = 0
+    const fetch = vi.fn(async (url: string, headers: Record<string, string>) => {
+      if (url === 'https://oauth2.googleapis.com/token') return { access_token: `new-${++renewals}`, expires_in: 3600 }
+      expect(headers.Authorization).toBe(`Bearer new-${renewals}`)
       throw new HttpError(403)
     })
 
-    const [account] = await loadGemini({ home: await geminiHome(NOW - 1), findOAuthClient: async () => ({ clientId: 'id', clientSecret: 'secret' }), fetch, now: () => NOW })
-
-    expect(account.error).toBe('This Google account has no Gemini CLI quota.')
+    for (const [minute, expected] of [
+      [0, 1],
+      [58, 1],
+      [60, 2]
+    ]) {
+      const [account] = await loadGemini({ home, findOAuthClient: async () => ({ clientId: 'id', clientSecret: 'secret' }), fetch, now: () => NOW + minute * 60_000 })
+      expect(account.error).toBe('This Google account has no Gemini CLI quota.')
+      expect(renewals).toBe(expected)
+    }
+    expect(await readFile(path.join(home, '.gemini/oauth_creds.json'), 'utf8')).toBe(saved)
   })
 
   it('tells a missing CLI from a login that Google no longer renews', async () => {
