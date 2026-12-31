@@ -21,7 +21,7 @@
 
 Coding agents have rolling limits: a 5-hour window, a weekly cap, a monthly plan. Each tool shows them somewhere different, if at all. AI Pulse puts all of them in one place — the macOS menu bar — and keeps them current while you work.
 
-- **See it without looking** — the menu bar shows usage of the tools you pick, e.g. `Codex 42% · Claude 74%`.
+- **See it without looking** — the menu bar shows the fullest limit of the tools you pick, e.g. `Codex 63% · Claude 74%`.
 - **Every account** — multiple Codex and Claude Code logins side by side, each with its email.
 - **Real time** — refreshes every minute and right after Codex or Claude Code do work.
 - **Account management** — add, re-authenticate, switch and remove logins without touching config files.
@@ -81,6 +81,7 @@ npm run package:mac    # build dist/mac-arm64/AI Pulse.app, a .dmg and a .zip
 ## Using AI Pulse
 
 - **Click** the pulse icon in the menu bar to open the window; **right-click** for Refresh and Quit.
+- The menu bar shows the fullest limit of the account you are signed in with. In Cursor and Gemini, 100% can mean that only one group of models is used up; open the window to see which.
 - Bars fill as you use a plan and turn yellow at 70% and red at 90%. Each shows when it resets.
 - The gear opens **Settings**:
   - **General** — usage in the menu bar, refresh interval (30 s – 5 min), open at login.

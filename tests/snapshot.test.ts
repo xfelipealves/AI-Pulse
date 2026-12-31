@@ -90,7 +90,7 @@ describe('buildSnapshot', () => {
 })
 
 describe('menuBarTitle', () => {
-  it('shows the first window of each active account', () => {
+  it('shows each active account', () => {
     const snapshot: Snapshot = {
       generatedAt: '',
       accounts: [
@@ -102,6 +102,20 @@ describe('menuBarTitle', () => {
     }
     expect(menuBarTitle(snapshot)).toBe('Codex 80% · Claude 6%')
     expect(menuBarTitle(undefined)).toBe('')
+  })
+
+  it('shows the fullest limit, since any of them can stop the work', () => {
+    const limits = (...windows: Array<[label: string, usedPercent: number, resetsAt?: string]>) => windows.map(([label, usedPercent, resetsAt]) => ({ label, usedPercent, resetsAt }))
+    const title = (provider: Account['provider'], windows: Account['windows'], minute = 0): string =>
+      menuBarTitle({ generatedAt: at(0), accounts: [account({ provider, windows })] }, [provider], minutes(minute))
+
+    expect(title('claude', limits(['5h', 0], ['Weekly', 100]))).toBe('Claude 100%')
+    expect(title('opencode', limits(['5h', 3], ['Weekly', 60], ['Monthly', 100]))).toBe('OpenCode Go 100%')
+    expect(title('gemini', limits(['Flash', 0], ['Pro', 100]))).toBe('Gemini 100%')
+    expect(title('cursor', limits(['Total', 51], ['Cursor', 46], ['Other', 100]))).toBe('Cursor 100%')
+    // Once the fullest one resets, the next one counts.
+    expect(title('codex', limits(['5h', 95, at(30)], ['Weekly', 40, at(900)]), 29)).toBe('Codex 95%')
+    expect(title('codex', limits(['5h', 95, at(30)], ['Weekly', 40, at(900)]), 30)).toBe('Codex 40%')
   })
 
   it('shows a window whose reset has passed as unused, like the cards do', () => {

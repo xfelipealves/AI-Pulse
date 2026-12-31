@@ -46,7 +46,7 @@ export function SettingsView({ bridge, login }: { bridge: PulseBridge; login: Lo
         <div className="settingRow">
           <div>
             <strong>Show usage in the menu bar</strong>
-            <p>Next to the AI Pulse icon, for the providers marked below.</p>
+            <p>Next to the AI Pulse icon: the fullest limit of each provider marked below.</p>
           </div>
           <Toggle label="Show usage in the menu bar" checked={settings.showInMenuBar} onChange={(checked) => save({ ...settings, showInMenuBar: checked })} />
         </div>

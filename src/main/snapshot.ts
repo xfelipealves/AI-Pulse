@@ -29,13 +29,21 @@ function samePerson(left: Account, right: Account): boolean {
   return !left.email || !right.email || left.email.toLowerCase() === right.email.toLowerCase()
 }
 
-/** Menu bar text: the first window of each chosen provider's active account, e.g. `Codex 80% · Claude 6%`. */
+/**
+ * The one number the menu bar has room for: the account's fullest limit, since that is the one that
+ * stops the work. Some limits cover only a group of models, so others may still be free at 100%.
+ */
+function menuBarPercent(account: Account, now: number): number {
+  return Math.max(...account.windows.map((window) => currentPercent(window, now)))
+}
+
+/** Menu bar text for the active account of each chosen provider, e.g. `Codex 80% · Claude 6%`. */
 export function menuBarTitle(snapshot: Snapshot | undefined, providers: ProviderId[] = PROVIDERS, now: number = Date.now()): string {
   if (!snapshot) return ''
   return providers
     .flatMap((provider) => {
       const account = snapshot.accounts.find((candidate) => candidate.provider === provider && candidate.active && candidate.windows.length > 0)
-      return account ? [`${PROVIDER_NAMES[provider]} ${currentPercent(account.windows[0], now)}%`] : []
+      return account ? [`${PROVIDER_NAMES[provider]} ${menuBarPercent(account, now)}%`] : []
     })
     .join(' · ')
 }
