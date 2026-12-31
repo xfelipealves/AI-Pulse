@@ -47,10 +47,12 @@ Coding agents have rolling limits: a 5-hour window, a weekly cap, a monthly plan
 | **Claude Code** | 5h, weekly and weekly per model, per account     | macOS Keychain (`Claude Code-credentials`)                           | On      |
 | **Cursor**      | Total, Cursor models and other models this cycle | Cursor CLI session in the Keychain, or the Cursor app (read-only)    | On      |
 | **Gemini CLI**  | Quota per model family _(experimental)_          | `~/.gemini/oauth_creds.json`                                         | Off     |
-| **OpenCode Go** | 5h, weekly and monthly                           | API key in Settings, `OPENCODE_API_KEY`, or OpenCode's saved key     | Off     |
+| **OpenCode Go** | 5h, weekly and monthly                           | API key in Settings, or OpenCode's saved key                         | Off     |
 | **MiniMax**     | Interval and weekly Coding Plan quota            | API key in Settings                                                  | Off     |
 
 Providers that aren't signed in on your Mac simply don't appear. Turn providers on or off in **Settings**.
+
+OpenCode Go also accepts `OPENCODE_API_KEY`, but only when AI Pulse is started from a terminal: macOS does not pass the variables of your shell to apps opened from Finder.
 
 ## Install
 

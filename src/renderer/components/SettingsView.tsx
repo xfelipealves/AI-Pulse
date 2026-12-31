@@ -98,7 +98,7 @@ export function SettingsView({ bridge, login }: { bridge: PulseBridge; login: Lo
                     <SecretField
                       label="API key"
                       stored={secrets.opencodeApiKey}
-                      placeholder="Leave empty to use OPENCODE_API_KEY or OpenCode's saved key"
+                      placeholder="Leave empty to use OpenCode's saved key"
                       onSave={(value) => bridge.setSecret('opencodeApiKey', value).then(setState)}
                     />
                   ) : null}

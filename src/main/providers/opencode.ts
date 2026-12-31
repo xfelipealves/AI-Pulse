@@ -11,7 +11,7 @@ const WINDOWS: Array<[key: string, label: string]> = [
   ['monthly', 'Monthly']
 ]
 
-/** Uses the key saved in AI Pulse settings; otherwise `OPENCODE_API_KEY`, then the key saved by OpenCode's `/connect`. */
+/** Uses the key saved in AI Pulse settings; otherwise `OPENCODE_API_KEY`, which only reaches apps started from a terminal, then the key saved by OpenCode's `/connect`. */
 export type OpenCodeOptions = SavedKey & {
   home: string
   env?: NodeJS.ProcessEnv
