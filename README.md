@@ -151,6 +151,7 @@ The main process owns all credentials and network calls; the renderer only recei
 
 - macOS only; release builds are Apple silicon and not yet notarized.
 - Usage endpoints are internal to each provider and may change without notice. The Claude endpoint only serves Claude Code, so AI Pulse identifies as the installed Claude Code version.
+- Anthropic doesn't support third-party use of Claude Code logins and may restrict it. Turn Claude off in Settings if that matters to you.
 - Gemini support is experimental and requires the Gemini CLI.
 - No history or alerts (yet).
 
