@@ -1,5 +1,5 @@
 import type { Account, ProviderId, Snapshot } from '../shared/types'
-import { PROVIDERS, PROVIDER_NAMES, currentPercent } from '../shared/types'
+import { PROVIDERS, PROVIDER_NAMES, currentPercent, readTime } from '../shared/types'
 
 export type Loader = { provider: ProviderId; load: () => Promise<Account[]> }
 
@@ -37,13 +37,19 @@ function menuBarPercent(account: Account, now: number): number {
   return Math.max(...account.windows.map((window) => currentPercent(window, now)))
 }
 
-/** Menu bar text for the active account of each chosen provider, e.g. `Codex 80% · Claude 6%`. */
+/** Twice the longest refresh interval, so only failed refreshes and a Mac that slept leave older values. */
+const OLD_MS = 10 * 60_000
+
+/** Menu bar text for the active account of each chosen provider, e.g. `Codex 80% · Claude 6%?`. The `?` marks old values. */
 export function menuBarTitle(snapshot: Snapshot | undefined, providers: ProviderId[] = PROVIDERS, now: number = Date.now()): string {
   if (!snapshot) return ''
   return providers
     .flatMap((provider) => {
       const account = snapshot.accounts.find((candidate) => candidate.provider === provider && candidate.active && candidate.windows.length > 0)
-      return account ? [`${PROVIDER_NAMES[provider]} ${menuBarPercent(account, now)}%`] : []
+      if (!account) return []
+      // A time in the future means that the clock was set back since, so the age is unknown.
+      const old = Math.abs(now - readTime(account, snapshot)) > OLD_MS
+      return [`${PROVIDER_NAMES[provider]} ${menuBarPercent(account, now)}%${old ? '?' : ''}`]
     })
     .join(' · ')
 }

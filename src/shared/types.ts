@@ -44,6 +44,11 @@ export type Snapshot = {
   accounts: Account[]
 }
 
+/** When the values of an account were read. */
+export function readTime(account: Account, snapshot: Snapshot): number {
+  return Date.parse(account.updatedAt ?? snapshot.generatedAt)
+}
+
 export type ProviderSettings = {
   enabled: boolean
   /** Show this provider's active account in the macOS menu bar. */

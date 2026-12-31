@@ -81,7 +81,7 @@ npm run package:mac    # build dist/mac-arm64/AI Pulse.app, a .dmg and a .zip
 ## Using AI Pulse
 
 - **Click** the pulse icon in the menu bar to open the window; **right-click** for Refresh and Quit.
-- The menu bar shows the fullest limit of the account you are signed in with. In Cursor and Gemini, 100% can mean that only one group of models is used up; open the window to see which.
+- The menu bar shows the fullest limit of the account you are signed in with. In Cursor and Gemini, 100% can mean that only one group of models is used up; open the window to see which. A `?` after a number means that it is more than 10 minutes old.
 - Bars fill as you use a plan and turn yellow at 70% and red at 90%. Each shows when it resets.
 - The gear opens **Settings**:
   - **General** — usage in the menu bar, refresh interval (30 s – 5 min), open at login.
@@ -138,7 +138,7 @@ The main process owns all credentials and network calls; the renderer only recei
 | `Session expired` on Claude Code     | Open Claude Code (system login) or **Re-authenticate** (added logins).                                                                                                                 |
 | Gemini says there is no quota        | That Google account has no Gemini Code Assist license.                                                                                                                                 |
 | `Usage unavailable`                  | The provider didn't answer; AI Pulse retries on the next refresh.                                                                                                                      |
-| `Couldn't refresh`                   | The provider didn't answer; the card keeps the last values and shows how old they are. After a rate limit, AI Pulse waits longer before asking again.                                  |
+| `Couldn't refresh`                   | The provider didn't answer; the card keeps the last values and their age, and the menu bar adds a `?`. After a rate limit, AI Pulse waits longer before asking again.                  |
 | `This account has no access…`        | The provider accepts the login but refuses to show its usage, for example after the account left a team. Signing in again does not help.                                               |
 | macOS asks for a Keychain password   | It protects the API keys you saved, and macOS asks again after an update. Enter your Mac login password and click **Always Allow**. After **Deny**, reopen AI Pulse to be asked again. |
 | Menu bar says "Electron" in dev mode | Expected with `npm run dev`; the packaged app is named AI Pulse.                                                                                                                       |

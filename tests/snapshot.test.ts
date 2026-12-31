@@ -114,13 +114,40 @@ describe('menuBarTitle', () => {
     expect(title('gemini', limits(['Flash', 0], ['Pro', 100]))).toBe('Gemini 100%')
     expect(title('cursor', limits(['Total', 51], ['Cursor', 46], ['Other', 100]))).toBe('Cursor 100%')
     // Once the fullest one resets, the next one counts.
-    expect(title('codex', limits(['5h', 95, at(30)], ['Weekly', 40, at(900)]), 29)).toBe('Codex 95%')
-    expect(title('codex', limits(['5h', 95, at(30)], ['Weekly', 40, at(900)]), 30)).toBe('Codex 40%')
+    expect(title('codex', limits(['5h', 95, at(5)], ['Weekly', 40, at(900)]), 4)).toBe('Codex 95%')
+    expect(title('codex', limits(['5h', 95, at(5)], ['Weekly', 40, at(900)]), 5)).toBe('Codex 40%')
   })
 
   it('shows a window whose reset has passed as unused, like the cards do', () => {
     const snapshot: Snapshot = { generatedAt: at(0), accounts: [account({ windows: [{ ...window(90), resetsAt: at(30) }] })] }
-    expect(menuBarTitle(snapshot, ['codex'], minutes(29))).toBe('Codex 90%')
-    expect(menuBarTitle(snapshot, ['codex'], minutes(30))).toBe('Codex 0%')
+    expect(menuBarTitle(snapshot, ['codex'], minutes(29))).toBe('Codex 90%?')
+    expect(menuBarTitle(snapshot, ['codex'], minutes(30))).toBe('Codex 0%?')
+  })
+
+  it('marks values that could not be refreshed for ten minutes, until live ones are back', async () => {
+    let time = 0
+    const now = (): number => time
+    let answer: Partial<Account> = { windows: [{ ...window(40), resetsAt: at(90) }] }
+    const claude = loader(async () => [account({ id: 'claude:system', provider: 'claude', ...answer })], 'claude')
+    let snapshot: Snapshot | undefined
+    const titleAt = async (minute: number): Promise<string> => {
+      time = minutes(minute)
+      snapshot = await buildSnapshot([claude], snapshot, now)
+      return menuBarTitle(snapshot, ['claude'], now())
+    }
+
+    expect(await titleAt(0)).toBe('Claude 40%')
+    answer = { error: 'Usage unavailable' }
+    expect(await titleAt(10)).toBe('Claude 40%')
+    expect(await titleAt(11)).toBe('Claude 40%?')
+    expect(await titleAt(91)).toBe('Claude 0%?')
+    answer = { windows: [window(7)] }
+    expect(await titleAt(92)).toBe('Claude 7%')
+  })
+
+  it('marks values from before the clock was set back, whose age is unknown', () => {
+    const snapshot: Snapshot = { generatedAt: at(180), accounts: [account({ windows: [window(40)] })] }
+    expect(menuBarTitle(snapshot, ['codex'], minutes(180))).toBe('Codex 40%')
+    expect(menuBarTitle(snapshot, ['codex'], minutes(0))).toBe('Codex 40%?')
   })
 })
