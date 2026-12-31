@@ -10,6 +10,8 @@ const shown = vi.hoisted(() => ({
   browser: '',
   menu: [] as MenuItemConstructorOptions[],
   tray: undefined as EventEmitter | undefined,
+  /** What may be asked for again, although it was refused. */
+  askedAgain: [] as string[],
   work: (): void => undefined
 }))
 
@@ -19,6 +21,9 @@ vi.mock('../src/main/activity', () => ({
     return { attach: () => undefined, close: () => undefined }
   }
 }))
+
+vi.mock('../src/main/providers/keychain', async (original) => ({ ...(await original<object>()), askKeychainAgain: () => shown.askedAgain.push('Keychain') }))
+vi.mock('../src/main/providers/http', async (original) => ({ ...(await original<object>()), forgetRefusedLogins: () => shown.askedAgain.push('logins') }))
 
 vi.mock('electron', async () => {
   const { EventEmitter } = await import('node:events')
@@ -70,7 +75,7 @@ afterEach(async () => {
   app.emit('before-quit')
   app.removeAllListeners()
   powerMonitor.removeAllListeners()
-  Object.assign(shown, { title: '', refreshes: 0, page: '', browser: '' })
+  Object.assign(shown, { title: '', refreshes: 0, page: '', browser: '', askedAgain: [] })
   vi.useRealTimers()
   vi.unstubAllEnvs()
 })
@@ -84,6 +89,17 @@ describe('the app', () => {
       await vi.advanceTimersByTimeAsync(1_000)
     }
     expect(shown.refreshes).toBe(1 + 10)
+  })
+
+  it('asks again for what was refused when the user clicks Refresh', async () => {
+    await start()
+    expect(shown.askedAgain).toEqual([])
+
+    shown.tray!.emit('right-click')
+    const refresh = shown.menu.find((item) => item.label === 'Refresh')
+    ;(refresh?.click as () => void)()
+    expect(shown.askedAgain).toEqual(['Keychain', 'logins'])
+    await vi.waitFor(() => expect(shown.refreshes).toBe(2))
   })
 
   it('marks the old numbers as soon as the Mac wakes, and refreshes them', async () => {

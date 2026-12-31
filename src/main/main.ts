@@ -16,6 +16,7 @@ import { loadCodex } from './providers/codex'
 import { createSessionReader } from './providers/codexSessions'
 import { loadCursor } from './providers/cursor'
 import { loadGemini } from './providers/gemini'
+import { forgetRefusedLogins } from './providers/http'
 import { askKeychainAgain } from './providers/keychain'
 import { loadMiniMax } from './providers/minimax'
 import { loadOpenCode } from './providers/opencode'
@@ -159,9 +160,10 @@ function createTray(): Tray {
   return created
 }
 
-/** Unlike the regular refreshes, this one may bring back a Keychain prompt that was refused. */
+/** Unlike the regular refreshes, this one tries refused logins again and may bring back a Keychain prompt that was refused. */
 function refreshOnRequest(): Promise<void> {
   askKeychainAgain()
+  forgetRefusedLogins()
   return poller.refresh()
 }
 
@@ -233,6 +235,8 @@ function registerIpc(): void {
   ipcMain.handle(CHANNELS.setSecret, async (_event, key: SecretKey, value: string | null) => {
     if (key !== 'opencodeApiKey' && key !== 'minimaxApiKey') throw new Error('Unknown secret')
     await store.setSecret(key, typeof value === 'string' ? value : null)
+    // The same key may work now, such as after the user renewed the plan.
+    forgetRefusedLogins()
     void poller.refresh()
     return settingsState()
   })

@@ -1,7 +1,7 @@
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from 'node:http'
 import type { AddressInfo } from 'node:net'
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { HttpError, NO_ACCESS, failureMessage, fetchJson, percent, windowLabel, withBackoff } from '../src/main/providers/http'
+import { HttpError, NO_ACCESS, failureMessage, fetchJson, forgetRefusedLogins, percent, windowLabel, withBackoff } from '../src/main/providers/http'
 
 const servers: Server[] = []
 afterEach(() => servers.splice(0).forEach((server) => server.close()))
@@ -50,6 +50,24 @@ describe('fetchJson', () => {
     const url = await serve((_request, response) => response.writeHead(302, { Location: elsewhere }).end())
 
     expect(await fetchJson(url, { Authorization: 'Bearer invented', Cookie: 'session=invented' })).toEqual({ token: null, cookie: null })
+  })
+
+  it('tries a refused login again when the user asks for it, but still respects a rate limit', async () => {
+    const asked: string[] = []
+    const url = await serve((request, response) => {
+      asked.push(request.url!)
+      response.writeHead(request.url === '/refused' ? 401 : 429).end()
+    })
+    const refresh = async (): Promise<number> => {
+      await failure(fetchJson(`${url}/refused`, {}))
+      await failure(fetchJson(`${url}/limited`, {}))
+      return asked.length
+    }
+
+    expect([await refresh(), await refresh()]).toEqual([2, 2])
+    forgetRefusedLogins()
+    expect(await refresh()).toBe(3)
+    expect(asked).toEqual(['/refused', '/limited', '/refused'])
   })
 })
 

@@ -34,13 +34,15 @@ const FIRST_WAIT_MS = 60_000
 const LONGEST_WAIT_MS = 60 * 60_000
 const LONGEST_GUESS_MS = 15 * 60_000
 
+/** A URL and login that is not asked again until `until`, and the `status` it answered last. */
+type Wait = { status: number; since: number; until: number; next: number }
+
 /**
  * After a 429 or a refused login, fails the same way at once instead of calling again until
  * `Retry-After` has passed, or for 1, 2, 4, 8 and then 15 minutes without that header.
  * Each URL and login waits on its own, so a new login is tried right away.
  */
-export function withBackoff(fetch: FetchJson, now: () => number = Date.now): FetchJson {
-  const waits = new Map<string, { status: number; since: number; until: number; next: number }>()
+export function withBackoff(fetch: FetchJson, now: () => number = Date.now, waits = new Map<string, Wait>()): FetchJson {
   return async (url, headers, body) => {
     const key = createHash('sha256')
       .update(JSON.stringify([url, headers, body instanceof URLSearchParams ? body.toString() : body]))
@@ -67,7 +69,13 @@ function refusedLogin(error: HttpError, body: unknown): boolean {
   return !error.webPage && (error.status === 401 || (error.status === 400 && body instanceof URLSearchParams))
 }
 
-export const fetchJson: FetchJson = withBackoff(request)
+const waits = new Map<string, Wait>()
+export const fetchJson: FetchJson = withBackoff(request, Date.now, waits)
+
+/** Lets the next refresh try refused logins again, for one that the user asked for. A rate limit still holds. */
+export function forgetRefusedLogins(): void {
+  for (const [key, wait] of waits) if (wait.status !== 429) waits.delete(key)
+}
 
 export const NO_ACCESS = 'This account has no access to its usage data.'
 
