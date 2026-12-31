@@ -119,9 +119,10 @@ The main process owns all credentials and network calls; the renderer only recei
 
 - **Codex** → `chatgpt.com/backend-api/wham/usage`, falling back to limits Codex writes to `~/.codex/sessions` when a saved token has expired.
 - **Claude Code** → `api.anthropic.com/api/oauth/usage` (the data behind `/usage`).
-- **Cursor** → `cursor.com/api/usage-summary`.
-- **Gemini** → Cloud Code `retrieveUserQuota`; expired access tokens are renewed in memory only.
-- **OpenCode Go** → `opencode.ai/zen/go/v1/usage` · **MiniMax** → `coding_plan/remains`.
+- **Cursor** → `cursor.com/api/usage-summary`, and `cursor.com/api/auth/me` for the email.
+- **Gemini** → `loadCodeAssist` (plan) and `retrieveUserQuota` (usage) at `cloudcode-pa.googleapis.com/v1internal`. An expired access token is renewed at `oauth2.googleapis.com/token` and kept in memory only.
+- **OpenCode Go** → `opencode.ai/zen/go/v1/usage`.
+- **MiniMax** → `/v1/api/openplatform/coding_plan/remains` at `api.minimax.io` or `api.minimaxi.com`, depending on the region in Settings.
 
 ## Privacy & security
 
