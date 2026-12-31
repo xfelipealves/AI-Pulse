@@ -1,9 +1,13 @@
+import path from 'node:path'
 import { describe, expect, it } from 'vitest'
 import type { FetchJson } from '../src/main/providers/http'
+import { loadClaude } from '../src/main/providers/claude'
+import { loadCodex } from '../src/main/providers/codex'
 import { loadCursor } from '../src/main/providers/cursor'
+import { loadOpenCode } from '../src/main/providers/opencode'
 import type { Account, Snapshot } from '../src/shared/types'
 import { buildSnapshot, menuBarTitle, type Loader } from '../src/main/snapshot'
-import { idToken } from './helpers'
+import { idToken, tempDir, writeAuth } from './helpers'
 
 const account = (overrides: Partial<Account>): Account => ({ id: 'x', provider: 'codex', active: true, windows: [], ...overrides })
 const window = (usedPercent: number) => ({ label: '5h', usedPercent })
@@ -55,6 +59,36 @@ describe('buildSnapshot', () => {
     const next = await buildSnapshot([loader(async () => Promise.reject(new Error('keychain')), 'claude'), loader(async () => [])], previous)
 
     expect(next.accounts).toEqual([{ ...claude, updatedAt: at(0) }])
+  })
+
+  it.each<[Loader['provider'], usage: unknown, none: unknown]>([
+    ['claude', { five_hour: { utilization: 96 } }, { five_hour: null, seven_day: null }],
+    ['codex', { rate_limit: { primary_window: { used_percent: 96 } } }, { plan_type: 'business', rate_limit: null }],
+    ['cursor', { individualUsage: { plan: { totalPercentUsed: 96 } } }, { membershipType: 'free' }],
+    ['opencode', { usage: { rolling: { usagePercent: 96 } } }, { usage: null }]
+  ])('keeps the %s values when the answer is not about usage, but not when there are no limits', async (provider, usage, none) => {
+    const home = await tempDir()
+    await writeAuth(path.join(home, 'auth.json'), 'acct-a')
+    let answer = usage
+    const fetch: FetchJson = async () => answer
+    const token = JSON.stringify({ claudeAiOauth: { accessToken: 'invented' } })
+    const loaders: Partial<Record<Loader['provider'], Loader['load']>> = {
+      claude: () => loadClaude({ home, managedRoot: '/nowhere', readKeychain: async () => token, userAgent: async () => 'ua', fetch }),
+      codex: () => loadCodex({ codexHome: home, latestSamples: async () => new Map(), fetch }),
+      cursor: () => loadCursor({ home, readKeychain: async () => idToken({ sub: 'auth0|ada' }), readAppState: async () => undefined, fetch }),
+      opencode: () => loadOpenCode({ home, apiKey: 'invented', fetch })
+    }
+    const refresh = (previous?: Snapshot): Promise<Snapshot> => buildSnapshot([loader(loaders[provider]!, provider)], previous)
+
+    const before = await refresh()
+    for (const body of [{}, null, [], { error: { type: 'overloaded' } }]) {
+      answer = body
+      expect((await refresh(before)).accounts).toMatchObject([{ windows: [{ usedPercent: 96 }], updatedAt: before.generatedAt }])
+    }
+    answer = none
+    const [account] = (await refresh(before)).accounts
+    expect(account).toMatchObject({ windows: [] })
+    expect(account.error).toBeUndefined()
   })
 
   it('clears the age once live values are back', async () => {

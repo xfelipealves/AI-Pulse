@@ -2,7 +2,7 @@ import path from 'node:path'
 import type { Account, UsageWindow } from '../../shared/types'
 import { groupLogins, readProfiles } from './codexProfiles'
 import type { SessionScanOptions, UsageSample } from './codexSessions'
-import { HttpError, capitalize, failureMessage, fetchJson, percent, record, text, windowLabel, type FetchJson } from './http'
+import { HttpError, capitalize, failureMessage, fetchJson, percent, record, text, usageAnswer, windowLabel, type FetchJson } from './http'
 
 const USAGE_URL = 'https://chatgpt.com/backend-api/wham/usage'
 
@@ -58,13 +58,13 @@ export async function loadCodex(options: CodexOptions): Promise<Account[]> {
 }
 
 export function parseUsage(body: unknown): Pick<Account, 'windows'> & { email?: string; plan?: string } {
-  const data = record(body)
-  const limits = record(data?.rate_limit)
+  const data = usageAnswer(body, ['rate_limit', 'plan_type'])
+  const limits = record(data.rate_limit)
   const windows = [limits?.primary_window, limits?.secondary_window].map(toWindow).filter((window): window is UsageWindow => window !== undefined)
-  const planType = text(data?.plan_type)
+  const planType = text(data.plan_type)
   return {
     windows,
-    ...(text(data?.email) ? { email: text(data?.email) } : {}),
+    ...(text(data.email) ? { email: text(data.email) } : {}),
     ...(planType ? { plan: `ChatGPT ${capitalize(planType)}` } : {})
   }
 }

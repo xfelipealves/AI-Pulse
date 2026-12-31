@@ -2,7 +2,7 @@ import { readFile } from 'node:fs/promises'
 import path from 'node:path'
 import type { Account, UsageWindow } from '../../shared/types'
 import { KEY_PROBLEMS, type SavedKey } from '../settings'
-import { failureMessage, fetchJson, record, text, percent, type FetchJson } from './http'
+import { failureMessage, fetchJson, record, text, percent, usageAnswer, type FetchJson } from './http'
 
 const USAGE_URL = 'https://opencode.ai/zen/go/v1/usage'
 const WINDOWS: Array<[key: string, label: string]> = [
@@ -33,7 +33,7 @@ export async function loadOpenCode(options: OpenCodeOptions): Promise<Account[]>
 }
 
 export function parseUsage(body: unknown, now: number): UsageWindow[] {
-  const usage = record(record(body)?.usage)
+  const usage = record(usageAnswer(body, ['usage']).usage)
   return WINDOWS.flatMap(([key, label]) => {
     const window = record(usage?.[key])
     const usedPercent = percent(window?.usagePercent)

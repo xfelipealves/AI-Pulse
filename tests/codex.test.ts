@@ -95,6 +95,6 @@ describe('loadCodex', () => {
 describe('parseUsage', () => {
   it('ignores malformed windows', () => {
     expect(parseUsage({ rate_limit: { primary_window: { used_percent: 'x' } } })).toEqual({ windows: [] })
-    expect(parseUsage(null)).toEqual({ windows: [] })
+    expect(parseUsage({ plan_type: 'business', rate_limit: null })).toEqual({ windows: [], plan: 'ChatGPT Business' })
   })
 })

@@ -3,7 +3,7 @@ import { access } from 'node:fs/promises'
 import path from 'node:path'
 import { promisify } from 'node:util'
 import type { Account, UsageWindow } from '../../shared/types'
-import { NO_ACCESS, capitalize, failureMessage, fetchJson, percent, record, text, type FetchJson } from './http'
+import { NO_ACCESS, capitalize, failureMessage, fetchJson, percent, record, text, usageAnswer, type FetchJson } from './http'
 import { readKeychain, type KeychainReader } from './keychain'
 
 const execFileAsync = promisify(execFile)
@@ -65,9 +65,9 @@ async function loadAccount(state: CursorState, userId: string, fetch: FetchJson)
 }
 
 export function parseUsage(body: unknown): UsageWindow[] {
-  const data = record(body)
-  const plan = record(record(data?.individualUsage)?.plan)
-  const resetsAt = text(data?.billingCycleEnd)
+  const data = usageAnswer(body, ['individualUsage', 'billingCycleEnd', 'membershipType'])
+  const plan = record(record(data.individualUsage)?.plan)
+  const resetsAt = text(data.billingCycleEnd)
   const used = typeof plan?.used === 'number' ? plan.used : undefined
   const limit = typeof plan?.limit === 'number' && plan.limit > 0 ? plan.limit : undefined
   const total = percent(plan?.totalPercentUsed) ?? (used !== undefined && limit ? percent((used / limit) * 100) : undefined)

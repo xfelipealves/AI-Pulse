@@ -97,6 +97,16 @@ export function record(value: unknown): Record<string, unknown> | undefined {
   return typeof value === 'object' && value !== null && !Array.isArray(value) ? (value as Record<string, unknown>) : undefined
 }
 
+/**
+ * The body of a usage answer. Throws when it has none of the fields the provider sends to every account:
+ * an error or a new format says nothing about the usage, unlike a known field that is empty.
+ */
+export function usageAnswer(body: unknown, fields: string[]): Record<string, unknown> {
+  const data = record(body)
+  if (!data || !fields.some((field) => field in data)) throw new Error('Unexpected answer')
+  return data
+}
+
 export function text(value: unknown): string | undefined {
   return typeof value === 'string' && value.length > 0 ? value : undefined
 }

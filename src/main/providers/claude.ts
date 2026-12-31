@@ -4,7 +4,7 @@ import { readFile, readdir, stat } from 'node:fs/promises'
 import path from 'node:path'
 import { promisify } from 'node:util'
 import type { Account, UsageWindow } from '../../shared/types'
-import { capitalize, failureMessage, fetchJson, percent, record, text, type FetchJson } from './http'
+import { capitalize, failureMessage, fetchJson, percent, record, text, usageAnswer, type FetchJson } from './http'
 import { readKeychain, type KeychainReader } from './keychain'
 
 const execFileAsync = promisify(execFile)
@@ -138,9 +138,12 @@ async function loadLogin(login: ClaudeLogin, raw: string | undefined, options: C
 }
 
 export function parseUsage(body: unknown): UsageWindow[] {
-  const data = record(body)
+  const data = usageAnswer(
+    body,
+    WINDOWS.map(([key]) => key)
+  )
   return WINDOWS.flatMap(([key, label]) => {
-    const window = record(data?.[key])
+    const window = record(data[key])
     const usedPercent = percent(window?.utilization)
     return usedPercent === undefined ? [] : [{ label, usedPercent, resetsAt: text(window?.resets_at) }]
   })
