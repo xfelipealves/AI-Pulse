@@ -57,10 +57,12 @@ let snapshot: Snapshot | undefined
 let settings: Settings = DEFAULT_SETTINGS
 let isQuitting = false
 
+const cursorEmails = new Map<string, string>()
+
 const loaders: Record<ProviderId, Loader['load']> = {
   codex: () => loadCodex({ codexHome, latestSamples: sessions.latestSamples }),
   claude: () => loadClaude({ home, managedRoot: accounts.claudeRoot }),
-  cursor: () => loadCursor({ home }),
+  cursor: () => loadCursor({ home, emails: cursorEmails }),
   gemini: () => loadGemini({ home }),
   opencode: async () => loadOpenCode({ home, ...(await store.secret('opencodeApiKey')) }),
   minimax: async () => loadMiniMax({ ...(await store.secret('minimaxApiKey')), region: settings.minimaxRegion })
