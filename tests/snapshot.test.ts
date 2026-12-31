@@ -155,6 +155,18 @@ describe('buildSnapshot', () => {
     expect((await buildSnapshot([local(5)], live)).accounts[0]).toMatchObject({ windows: [window(88)], updatedAt: at(60), local: undefined })
     expect((await buildSnapshot([local(61)], live)).accounts[0]).toMatchObject({ windows: [window(12)], updatedAt: at(61), local: true })
   })
+
+  it('keeps saying that a login expired next to values from before that', async () => {
+    const live: Snapshot = { generatedAt: at(60), accounts: [account({ windows: [window(88)] })] }
+    const expired = loader(async () => [account({ windows: [window(12)], updatedAt: at(5), local: true, error: 'Login expired.' })])
+
+    const next = await buildSnapshot([expired], live)
+    const later = await buildSnapshot([expired], next)
+    for (const snapshot of [next, later]) expect(snapshot.accounts[0]).toMatchObject({ windows: [window(88)], updatedAt: at(60), error: 'Login expired.' })
+
+    const renewed = await buildSnapshot([loader(async () => [account({ windows: [window(3)] })])], later)
+    expect(renewed.accounts[0]).toEqual(account({ windows: [window(3)] }))
+  })
 })
 
 describe('menuBarTitle', () => {

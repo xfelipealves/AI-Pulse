@@ -3,6 +3,7 @@ import { describe, expect, it, vi } from 'vitest'
 import { loadCodex, parseUsage } from '../src/main/providers/codex'
 import { createSessionReader, type UsageSample } from '../src/main/providers/codexSessions'
 import { HttpError } from '../src/main/providers/http'
+import type { Account } from '../src/shared/types'
 import { limitsLine, member, metaLine, tempDir, writeAuth, writeSession } from './helpers'
 
 const usageBody = (primary: number, secondary: number) => ({
@@ -38,18 +39,17 @@ describe('loadCodex', () => {
     expect(accounts[0].windows.map((window) => window.label)).toEqual(['5h', 'Weekly'])
   })
 
-  it('falls back to local session limits when a saved token is rejected', async () => {
+  it('falls back to local session limits, and still says when a saved token was rejected', async () => {
     const sample: UsageSample = { sampledAt: '2026-10-06T10:00:00.000Z', primary: { usedPercent: 42, windowMinutes: 300 } }
     const latestSamples = vi.fn(async () => new Map([['codex:acct-b', sample]]))
-    const fetch = vi.fn(async (_url: string, headers: Record<string, string>) => {
-      if (headers['ChatGPT-Account-Id'] === 'acct-b') throw new HttpError(401)
-      return usageBody(5, 5)
-    })
+    const load = async (status: number): Promise<Account> => {
+      const fetch = async (_url: string, headers: Record<string, string>) => (headers['ChatGPT-Account-Id'] === 'acct-b' ? Promise.reject(new HttpError(status)) : usageBody(5, 5))
+      return (await loadCodex({ codexHome: await codexHome(), latestSamples, fetch }))[1]
+    }
+    const local = { email: 'b@example.com', windows: [{ label: '5h', usedPercent: 42 }], updatedAt: sample.sampledAt, local: true }
 
-    const [, other] = await loadCodex({ codexHome: await codexHome(), latestSamples, fetch })
-
-    expect(other).toMatchObject({ email: 'b@example.com', windows: [{ label: '5h', usedPercent: 42 }], updatedAt: sample.sampledAt, local: true })
-    expect(other.error).toBeUndefined()
+    expect(await load(401)).toMatchObject({ ...local, error: 'Login expired. Sign in to this account with Codex.' })
+    expect(await load(503)).toMatchObject({ ...local, error: undefined })
   })
 
   it('uses the most recently renewed profile of a login that is not active', async () => {

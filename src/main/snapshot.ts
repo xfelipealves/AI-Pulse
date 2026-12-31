@@ -31,7 +31,7 @@ function newestValues(account: Account, last: (Account & { updatedAt: string }) 
     windows: last.windows,
     updatedAt: last.updatedAt,
     local: last.local,
-    error: undefined
+    error: failed ? undefined : account.error
   }
 }
 

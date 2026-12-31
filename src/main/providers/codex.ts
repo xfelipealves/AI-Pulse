@@ -49,9 +49,11 @@ export async function loadCodex(options: CodexOptions): Promise<Account[]> {
         if (!profile.accessToken) throw new HttpError(401)
         return { ...base, ...parseUsage(await (options.fetch ?? fetchJson)(USAGE_URL, { Authorization: `Bearer ${profile.accessToken}`, 'ChatGPT-Account-Id': login.accountId })) }
       } catch (error) {
+        const message = failureMessage(error, 'Login expired. Sign in to this account with Codex.')
         const sample = (await samples()).get(login.id)
-        if (sample) return { ...base, windows: sampleWindows(sample), updatedAt: sample.sampledAt, local: true }
-        return { ...base, error: failureMessage(error, 'Login expired. Sign in to this account with Codex.') }
+        if (!sample) return { ...base, error: message }
+        // Local limits fill in for an answer that did not come, but do not hide that the login needs attention.
+        return { ...base, windows: sampleWindows(sample), updatedAt: sample.sampledAt, local: true, error: message === 'Usage unavailable' ? undefined : message }
       }
     })
   )
