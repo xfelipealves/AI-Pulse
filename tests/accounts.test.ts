@@ -154,8 +154,17 @@ describe('Claude config directories', () => {
   it('creates a directory for new logins and rejects path tricks', async () => {
     const root = await tempDir()
     expect(await claudeConfigDirFor(root, 'claude:system')).toBeUndefined()
-    expect(await claudeConfigDirFor(root, undefined, 36)).toBe(path.join(root, 'account-10'))
+    const directory = await claudeConfigDirFor(root, undefined, 36)
+    expect(directory?.startsWith(path.join(root, 'account-10-'))).toBe(true)
+    expect(await claudeConfigDirFor(root, `claude:${path.basename(directory!)}`)).toBe(directory)
     await expect(claudeConfigDirFor(root, 'claude:../../etc')).rejects.toThrow('Invalid account')
+  })
+
+  it('gives two sign-ins at the same moment a folder each, since one that fails deletes its own', async () => {
+    const root = path.join(await tempDir(), 'claude-accounts')
+    const folders = await Promise.all([1, 2].map(() => claudeConfigDirFor(root, undefined, 36)))
+    expect(new Set(folders).size).toBe(2)
+    expect((await stat(folders[0]!)).mode & 0o777).toBe(0o700)
   })
 })
 
