@@ -141,6 +141,7 @@ The main process owns all credentials and network calls; the renderer only recei
 | `Couldn't refresh`                   | The provider didn't answer; the card keeps the last values and their age, and the menu bar adds a `?`. After a rate limit, AI Pulse waits longer before asking again.                  |
 | `This account has no access…`        | The provider accepts the login but refuses to show its usage, for example after the account left a team. Signing in again does not help.                                               |
 | macOS asks for a Keychain password   | It protects the API keys you saved, and macOS asks again after an update. Enter your Mac login password and click **Always Allow**. After **Deny**, reopen AI Pulse to be asked again. |
+| Keychain access denied by mistake    | Claude Code and Cursor keep their logins there. Click **Refresh** to be asked again; otherwise AI Pulse waits 15 minutes.                                                              |
 | Menu bar says "Electron" in dev mode | Expected with `npm run dev`; the packaged app is named AI Pulse.                                                                                                                       |
 
 ## Limitations

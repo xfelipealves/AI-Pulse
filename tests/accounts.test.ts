@@ -5,7 +5,7 @@ import { augmentedPath, findBinary, firstUrl } from '../src/main/accounts/cli'
 import { activateCodexAccount, listCodexAccounts, removeCodexAccount, storeCodexLogin } from '../src/main/accounts/codexAccounts'
 import { claudeConfigDirFor, listClaudeAccounts, removeClaudeAccount } from '../src/main/accounts/claudeAccounts'
 import { keychainServiceFor } from '../src/main/providers/claude'
-import { readKeychain } from '../src/main/providers/keychain'
+import { askKeychainAgain, readKeychain } from '../src/main/providers/keychain'
 import { member, tempDir, writeAuth } from './helpers'
 
 async function codexHome(): Promise<string> {
@@ -197,6 +197,28 @@ describe('readKeychain', () => {
     expect(await readKeychain('service', await fakeSecurity('echo "$3"'))).toBe('service')
     expect(await readKeychain('service', await fakeSecurity('exit 44'))).toBeUndefined()
     await expect(readKeychain('service', await fakeSecurity('echo invented-secret; exit 36'))).rejects.toThrow(/^The Keychain could not be read$/)
+  })
+
+  it('does not ask again on every refresh after a refusal, only later or on request', async () => {
+    const log = path.join(await tempDir(), 'calls')
+    const refuse = await fakeSecurity(`echo "$3" >> "${log}"; exit 128`)
+    let time = 0
+    const callsAfter = async (service: string, minute: number, security = refuse): Promise<number> => {
+      time = minute * 60_000
+      await expect(readKeychain(service, security, () => time)).rejects.toThrow('The Keychain could not be read')
+      return (await readFile(log, 'utf8')).trim().split('\n').length
+    }
+
+    expect([await callsAfter('claude', 0), await callsAfter('claude', 1), await callsAfter('claude', 14)]).toEqual([1, 1, 1])
+    expect(await callsAfter('cursor', 14)).toBe(2)
+    expect(await callsAfter('claude', 15)).toBe(3)
+    askKeychainAgain()
+    expect(await callsAfter('claude', 16)).toBe(4)
+    // The clock is set back.
+    expect(await callsAfter('claude', -600)).toBe(5)
+
+    const notShown = await fakeSecurity(`echo "$3" >> "${log}"; exit 36`)
+    expect([await callsAfter('locked', 0, notShown), await callsAfter('locked', 1, notShown)]).toEqual([6, 7])
   })
 })
 

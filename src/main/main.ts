@@ -16,6 +16,7 @@ import { loadCodex } from './providers/codex'
 import { createSessionReader } from './providers/codexSessions'
 import { loadCursor } from './providers/cursor'
 import { loadGemini } from './providers/gemini'
+import { askKeychainAgain } from './providers/keychain'
 import { loadMiniMax } from './providers/minimax'
 import { loadOpenCode } from './providers/opencode'
 import { createSettingsStore, DEFAULT_SETTINGS } from './settings'
@@ -47,7 +48,7 @@ const accounts = createAccountManager({
   onLoginState: (state) => window?.webContents.send(CHANNELS.loginStateUpdated, state),
   onAccountsChanged: () => {
     window?.webContents.send(CHANNELS.accountsChanged)
-    void poller.refresh()
+    void refreshOnRequest()
   }
 })
 
@@ -138,9 +139,15 @@ function createTray(): Tray {
   created.setToolTip('AI Pulse')
   created.on('click', () => (window?.isVisible() ? window.hide() : showWindow(true)))
   created.on('right-click', () => {
-    Menu.buildFromTemplate([{ label: 'Refresh', click: () => void poller.refresh() }, { type: 'separator' }, { label: 'Quit AI Pulse', click: () => app.quit() }]).popup()
+    Menu.buildFromTemplate([{ label: 'Refresh', click: () => void refreshOnRequest() }, { type: 'separator' }, { label: 'Quit AI Pulse', click: () => app.quit() }]).popup()
   })
   return created
+}
+
+/** Unlike the regular refreshes, this one may bring back a Keychain prompt that was refused. */
+function refreshOnRequest(): Promise<void> {
+  askKeychainAgain()
+  return poller.refresh()
 }
 
 function updateTrayTitle(): void {
@@ -197,7 +204,7 @@ async function settingsState(): Promise<SettingsState> {
 
 function registerIpc(): void {
   ipcMain.handle(CHANNELS.snapshot, () => snapshot ?? null)
-  ipcMain.handle(CHANNELS.refresh, () => poller.refresh())
+  ipcMain.handle(CHANNELS.refresh, () => refreshOnRequest())
   ipcMain.handle(CHANNELS.quit, () => app.quit())
 
   ipcMain.handle(CHANNELS.getSettings, () => settingsState())
