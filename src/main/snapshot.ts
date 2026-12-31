@@ -8,12 +8,14 @@ export type Loader = { provider: ProviderId; load: () => Promise<Account[]> }
  * marked with their age, and so do the accounts of a provider that throws.
  */
 export async function buildSnapshot(loaders: Loader[], previous: Snapshot | undefined, now: () => number = Date.now): Promise<Snapshot> {
+  // Taken before asking, so a window that resets while a slow provider answers still counts as reset later.
+  const generatedAt = new Date(now()).toISOString()
   const last = previous?.accounts.map((account) => ({ ...account, updatedAt: account.updatedAt ?? previous.generatedAt })) ?? []
   const results = await Promise.all(loaders.map(({ provider, load }) => load().catch(() => last.filter((account) => account.provider === provider))))
   const previousById = new Map(last.map((account) => [account.id, account]))
   const accounts = results.flat().map((account) => newestValues(account, previousById.get(account.id)))
   accounts.sort((left, right) => PROVIDERS.indexOf(left.provider) - PROVIDERS.indexOf(right.provider) || Number(right.active) - Number(left.active))
-  return { generatedAt: new Date(now()).toISOString(), accounts }
+  return { generatedAt, accounts }
 }
 
 function newestValues(account: Account, last: (Account & { updatedAt: string }) | undefined): Account {
@@ -33,8 +35,8 @@ function samePerson(left: Account, right: Account): boolean {
  * The one number the menu bar has room for: the account's fullest limit, since that is the one that
  * stops the work. Some limits cover only a group of models, so others may still be free at 100%.
  */
-function menuBarPercent(account: Account, now: number): number {
-  return Math.max(...account.windows.map((window) => currentPercent(window, now)))
+function menuBarPercent(account: Account, now: number, readAt: number): number {
+  return Math.max(...account.windows.map((window) => currentPercent(window, now, readAt)))
 }
 
 /** Twice the longest refresh interval, so only failed refreshes and a Mac that slept leave older values. */
@@ -47,9 +49,10 @@ export function menuBarTitle(snapshot: Snapshot | undefined, providers: Provider
     .flatMap((provider) => {
       const account = snapshot.accounts.find((candidate) => candidate.provider === provider && candidate.active && candidate.windows.length > 0)
       if (!account) return []
+      const readAt = readTime(account, snapshot)
       // A time in the future means that the clock was set back since, so the age is unknown.
-      const old = Math.abs(now - readTime(account, snapshot)) > OLD_MS
-      return [`${PROVIDER_NAMES[provider]} ${menuBarPercent(account, now)}%${old ? '?' : ''}`]
+      const old = Math.abs(now - readAt) > OLD_MS
+      return [`${PROVIDER_NAMES[provider]} ${menuBarPercent(account, now, readAt)}%${old ? '?' : ''}`]
     })
     .join(' · ')
 }

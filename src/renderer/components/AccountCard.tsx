@@ -3,7 +3,7 @@ import { PROVIDER_NAMES, type Account, type UsageWindow } from '../../shared/typ
 import { relativeTime, windowView } from '../format'
 import { ProviderIcon } from './ProviderIcon'
 
-export function AccountCard({ account, now, showActive }: { account: Account; now: number; showActive: boolean }): ReactElement {
+export function AccountCard({ account, now, readAt, showActive }: { account: Account; now: number; readAt: number; showActive: boolean }): ReactElement {
   return (
     <article className="card">
       <header className="cardHeader">
@@ -23,7 +23,7 @@ export function AccountCard({ account, now, showActive }: { account: Account; no
       {account.windows.length > 0 ? (
         <div className="meters">
           {account.windows.map((window) => (
-            <Meter key={window.label} window={window} now={now} />
+            <Meter key={window.label} window={window} now={now} readAt={readAt} />
           ))}
         </div>
       ) : null}
@@ -34,8 +34,8 @@ export function AccountCard({ account, now, showActive }: { account: Account; no
   )
 }
 
-function Meter({ window, now }: { window: UsageWindow; now: number }): ReactElement {
-  const view = windowView(window, now)
+function Meter({ window, now, readAt }: { window: UsageWindow; now: number; readAt: number }): ReactElement {
+  const view = windowView(window, now, readAt)
   return (
     <div className="meter">
       <div className="meterLabel">

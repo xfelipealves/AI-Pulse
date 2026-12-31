@@ -124,6 +124,26 @@ describe('menuBarTitle', () => {
     expect(menuBarTitle(snapshot, ['codex'], minutes(30))).toBe('Codex 0%?')
   })
 
+  it('does not take a used-up window for a reset one when the clock is ahead', () => {
+    // The clock is three hours ahead, and the window resets in two.
+    const snapshot: Snapshot = { generatedAt: at(180), accounts: [account({ windows: [{ ...window(100), resetsAt: at(120) }] })] }
+    expect(menuBarTitle(snapshot, ['codex'], minutes(180))).toBe('Codex 100%')
+  })
+
+  it('still counts a reset that happened while a slow provider was answering', async () => {
+    let time = minutes(30) - 5_000
+    const now = (): number => time
+    const answer = { windows: [{ ...window(100), resetsAt: at(30) }] }
+    const slow = async (): Promise<Account[]> => {
+      time += 10_000
+      return [account(answer)]
+    }
+    const read = await buildSnapshot([loader(slow)], undefined, now)
+    const kept = await buildSnapshot([loader(async () => [account({ error: 'Usage unavailable' })])], read, now)
+
+    expect(menuBarTitle(kept, ['codex'], now())).toBe('Codex 0%')
+  })
+
   it('marks values that could not be refreshed for ten minutes, until live ones are back', async () => {
     let time = 0
     const now = (): number => time

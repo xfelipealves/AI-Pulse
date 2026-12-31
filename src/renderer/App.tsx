@@ -1,7 +1,7 @@
 import { ArrowLeft, Power, RefreshCw, Settings as SettingsIcon } from 'lucide-react'
 import { useEffect, useState, type ReactElement } from 'react'
 import logo from '../../assets/ai-pulse-icon.svg'
-import type { LoginState } from '../shared/types'
+import { readTime, type LoginState } from '../shared/types'
 import { AccountCard } from './components/AccountCard'
 import { SettingsView } from './components/SettingsView'
 import { relativeTime } from './format'
@@ -64,7 +64,13 @@ export function App(): ReactElement {
         ) : (
           <>
             {snapshot?.accounts.map((account) => (
-              <AccountCard key={account.id} account={account} now={now} showActive={snapshot.accounts.filter((other) => other.provider === account.provider).length > 1} />
+              <AccountCard
+                key={account.id}
+                account={account}
+                now={now}
+                readAt={readTime(account, snapshot)}
+                showActive={snapshot.accounts.filter((other) => other.provider === account.provider).length > 1}
+              />
             ))}
             {snapshot && snapshot.accounts.length === 0 ? (
               <div className="empty">

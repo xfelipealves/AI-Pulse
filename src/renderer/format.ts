@@ -1,16 +1,16 @@
-import { currentPercent, type UsageWindow } from '../shared/types'
+import { currentPercent, hasReset, type UsageWindow } from '../shared/types'
 
 export type Level = 'ok' | 'warning' | 'error'
 
 export type WindowView = { usedPercent: number; level: Level; caption: string }
 
-export function windowView(window: UsageWindow, now: number): WindowView {
+export function windowView(window: UsageWindow, now: number, readAt: number): WindowView {
   const resetsAt = window.resetsAt ? Date.parse(window.resetsAt) : NaN
-  const usedPercent = currentPercent(window, now)
+  const usedPercent = currentPercent(window, now, readAt)
   return {
     usedPercent,
     level: usedPercent >= 90 ? 'error' : usedPercent >= 70 ? 'warning' : 'ok',
-    caption: Number.isNaN(resetsAt) ? '' : resetsAt <= now ? 'reset' : `resets in ${duration(resetsAt - now)}`
+    caption: hasReset(window, now, readAt) ? 'reset' : resetsAt > now ? `resets in ${duration(resetsAt - now)}` : ''
   }
 }
 
