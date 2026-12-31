@@ -8,6 +8,8 @@ import { idToken, tempDir } from './helpers'
 
 const originalPath = process.env.PATH
 const uncaught = vi.fn()
+/** Waits for a script that was just written. macOS checks each new one before its first run, which takes seconds on a busy Mac. */
+const soon = <T>(check: () => T | Promise<T>): Promise<T> => vi.waitFor(check, 20_000)
 
 beforeEach(() => {
   uncaught.mockClear()
@@ -34,7 +36,7 @@ async function setup() {
   const states: Array<LoginState | null> = []
   const onAccountsChanged = vi.fn()
   const manager = createAccountManager({ home: dataDir, codexHome, dataDir, onLoginState: (state) => states.push(state), onAccountsChanged })
-  const reaches = (status: string) => vi.waitFor(() => expect(states.at(-1)?.status).toBe(status), 5000)
+  const reaches = (status: string) => soon(() => expect(states.at(-1)?.status).toBe(status))
   const entries = (directory: string) => readdir(path.join(dataDir, directory)).catch(() => [])
   return { manager, states, onAccountsChanged, reaches, entries, codexHome, dataDir }
 }
@@ -95,11 +97,11 @@ describe('signing in', () => {
     await fakeCli('claude', 'echo https://example.com/login; exec sleep 30')
     const { manager, states, onAccountsChanged, entries } = await setup()
     await manager.startLogin('claude')
-    await vi.waitFor(() => expect(states.at(-1)?.url).toBe('https://example.com/login'))
+    await soon(() => expect(states.at(-1)?.url).toBe('https://example.com/login'))
 
     manager.cancelLogin()
 
-    await vi.waitFor(async () => expect(await entries('claude-accounts')).toEqual([]))
+    await soon(async () => expect(await entries('claude-accounts')).toEqual([]))
     expect(states.at(-1)).toBeNull()
     expect(onAccountsChanged).not.toHaveBeenCalled()
   })
@@ -110,12 +112,12 @@ describe('signing in', () => {
 
     await manager.startLogin('codex')
     await manager.startLogin('codex', 'codex:acct-b')
-    await vi.waitFor(() => expect(states.at(-1)).toMatchObject({ accountId: 'codex:acct-b', status: 'running', url: 'https://example.com/login' }), 5000)
+    await soon(() => expect(states.at(-1)).toMatchObject({ accountId: 'codex:acct-b', status: 'running', url: 'https://example.com/login' }))
 
     expect(states.some((state) => state?.status === 'error')).toBe(false)
-    await vi.waitFor(async () => expect(await entries('tmp')).toHaveLength(1))
+    await soon(async () => expect(await entries('tmp')).toHaveLength(1))
     manager.cancelLogin()
-    await vi.waitFor(async () => expect(await entries('tmp')).toEqual([]))
+    await soon(async () => expect(await entries('tmp')).toEqual([]))
     expect(uncaught).not.toHaveBeenCalled()
   })
 
@@ -125,7 +127,7 @@ describe('signing in', () => {
     const { manager } = await setup()
 
     await Promise.all([manager.startLogin('codex'), manager.startLogin('codex')])
-    await vi.waitFor(() => readFile(log, 'utf8'), 5000)
+    await soon(() => readFile(log, 'utf8'))
     await pause(200)
     manager.cancelLogin()
 
@@ -149,7 +151,7 @@ describe('runLogin', () => {
     const onExit = vi.fn()
     const login = runLogin({ binary, args: [], env: process.env, codePrompt: /paste code/i, onUrl: () => undefined, onNeedsCode: () => login.submitCode('x'), onExit })
 
-    await vi.waitFor(() => expect(onExit).toHaveBeenCalledTimes(1), 5000)
+    await soon(() => expect(onExit).toHaveBeenCalledTimes(1))
 
     expect(onExit.mock.calls[0][0]).toBe(false)
     expect(uncaught).not.toHaveBeenCalled()
@@ -161,7 +163,7 @@ describe('runLogin', () => {
     const onExit = vi.fn()
     runLogin({ binary, args: [], env: process.env, onUrl: (url) => urls.push(url), onNeedsCode: () => undefined, onExit })
 
-    await vi.waitFor(() => expect(onExit).toHaveBeenCalled(), 5000)
+    await soon(() => expect(onExit).toHaveBeenCalled())
 
     expect(urls.at(-1)).toBe('https://example.com/oauth?client=abc')
   })
