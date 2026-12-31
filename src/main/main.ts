@@ -31,6 +31,9 @@ process.env.PATH = augmentedPath()
 const DEMO = process.env.AI_PULSE_DEMO === '1'
 const CAPTURE_DIR = process.env.AI_PULSE_CAPTURE
 
+/** The page of the newest version. It opens in the browser, so the app itself never asks for updates. */
+const RELEASES = 'https://github.com/xfelipealves/AI-Pulse/releases/latest'
+
 /** The installed app, as opposed to a demo or a development run, which may be open next to it. */
 const INSTALLED = app.isPackaged && !DEMO
 // Two copies would share one data folder, undo each other's settings and break a sign-in in progress.
@@ -141,7 +144,12 @@ function createTray(): Tray {
   created.setToolTip('AI Pulse')
   created.on('click', () => (window?.isVisible() ? window.hide() : showWindow(true)))
   created.on('right-click', () => {
-    Menu.buildFromTemplate([{ label: 'Refresh', click: () => void refreshOnRequest() }, { type: 'separator' }, { label: 'Quit AI Pulse', click: () => app.quit() }]).popup()
+    Menu.buildFromTemplate([
+      { label: 'Refresh', click: () => void refreshOnRequest() },
+      { type: 'separator' },
+      { label: `AI Pulse ${app.getVersion()} · Check for Updates`, click: () => void shell.openExternal(RELEASES) },
+      { label: 'Quit AI Pulse', click: () => app.quit() }
+    ]).popup()
   })
   return created
 }

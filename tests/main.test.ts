@@ -1,3 +1,5 @@
+import type { MenuItemConstructorOptions } from 'electron'
+import type { EventEmitter } from 'node:events'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 
 /** What the app did with the fakes below. `work` reports that a CLI wrote a file. */
@@ -5,6 +7,9 @@ const shown = vi.hoisted(() => ({
   title: '',
   refreshes: 0,
   page: '',
+  browser: '',
+  menu: [] as MenuItemConstructorOptions[],
+  tray: undefined as EventEmitter | undefined,
   work: (): void => undefined
 }))
 
@@ -26,17 +31,26 @@ vi.mock('electron', async () => {
   class Tray extends EventEmitter {
     setToolTip = nothing
     setTitle = (title: string): void => void (shown.title = title)
+    constructor() {
+      super()
+      shown.tray = this
+    }
   }
   return {
     BrowserWindow,
     Tray,
-    app: Object.assign(new EventEmitter(), { setName: nothing, getPath: () => '/nowhere', whenReady: async () => undefined }),
+    app: Object.assign(new EventEmitter(), { setName: nothing, getPath: () => '/nowhere', getVersion: () => '9.8.7', whenReady: async () => undefined }),
     ipcMain: { handle: nothing },
     nativeImage: { createEmpty: () => ({ addRepresentation: nothing, setTemplateImage: nothing }) },
-    Menu: {},
+    Menu: {
+      buildFromTemplate: (template: MenuItemConstructorOptions[]) => {
+        shown.menu = template
+        return { popup: nothing }
+      }
+    },
     safeStorage: {},
     screen: {},
-    shell: {}
+    shell: { openExternal: async (url: string) => void (shown.browser = url) }
   }
 })
 
@@ -54,7 +68,7 @@ afterEach(async () => {
   const { app } = await import('electron')
   app.emit('before-quit')
   app.removeAllListeners()
-  Object.assign(shown, { title: '', refreshes: 0, page: '' })
+  Object.assign(shown, { title: '', refreshes: 0, page: '', browser: '' })
   vi.useRealTimers()
   vi.unstubAllEnvs()
 })
@@ -80,5 +94,14 @@ describe('the app', () => {
     vi.stubEnv('ELECTRON_RENDERER_URL', 'http://127.0.0.1:5173')
     await start(false)
     expect(shown.page).toBe('http://127.0.0.1:5173')
+  })
+
+  it('shows its version in the right-click menu, with the way to a newer one', async () => {
+    await start()
+    shown.tray!.emit('right-click')
+    const version = shown.menu.find((item) => item.label?.includes('9.8.7'))
+    expect(version?.label).toBe('AI Pulse 9.8.7 · Check for Updates')
+    ;(version?.click as () => void)()
+    expect(shown.browser).toBe('https://github.com/xfelipealves/AI-Pulse/releases/latest')
   })
 })

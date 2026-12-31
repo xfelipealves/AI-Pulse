@@ -80,7 +80,7 @@ npm run package:mac    # build dist/mac-arm64/AI Pulse.app, a .dmg and a .zip
 
 ## Using AI Pulse
 
-- **Click** the pulse icon in the menu bar to open the window; **right-click** for Refresh and Quit.
+- **Click** the pulse icon in the menu bar to open the window; **right-click** for Refresh, Quit and the version, which opens the page of the latest one.
 - The menu bar shows the fullest limit of the account you are signed in with. In Cursor, Gemini and Claude Code, 100% can mean that only one group of models is used up; open the window to see which. A `?` after a number means that it is more than 10 minutes old.
 - Bars fill as you use a plan and turn yellow at 70% and red at 90%. Each shows when it resets.
 - The gear opens **Settings**:
