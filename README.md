@@ -44,7 +44,7 @@ Coding agents have rolling limits: a 5-hour window, a weekly cap, a monthly plan
 | Provider        | What you see                                     | Where the login comes from                                           | Default |
 | --------------- | ------------------------------------------------ | -------------------------------------------------------------------- | ------- |
 | **Codex**       | 5h and weekly, per account                       | `~/.codex/auth.json` and saved profiles in `~/.codex/auth-profiles/` | On      |
-| **Claude Code** | 5h, weekly and weekly per model, per account     | macOS Keychain (`Claude Code-credentials`)                           | On      |
+| **Claude Code** | 5h, weekly and weekly per model, per account     | macOS Keychain (`Claude Code-credentials`)                           | Off     |
 | **Cursor**      | Total, Cursor models and other models this cycle | Cursor CLI session in the Keychain, or the Cursor app (read-only)    | On      |
 | **Gemini CLI**  | Quota per model family _(experimental)_          | `~/.gemini/oauth_creds.json`                                         | Off     |
 | **OpenCode Go** | 5h, weekly and monthly                           | API key in Settings, or OpenCode's saved key                         | Off     |
@@ -52,7 +52,7 @@ Coding agents have rolling limits: a 5-hour window, a weekly cap, a monthly plan
 
 Providers that aren't signed in on your Mac simply don't appear. Turn providers on or off in **Settings**.
 
-**Before you use it with Claude:** Anthropic says that [Claude Code logins](https://code.claude.com/docs/en/legal-and-compliance) are for Claude Code and Anthropic's own apps, does not permit other apps to use them on your behalf, and may act on that without notice. AI Pulse asks for your usage with that login, so this could affect your Claude account. Claude is on by default; to avoid the risk, turn it off in **Settings**.
+**Before you turn on Claude:** Anthropic says that [Claude Code logins](https://code.claude.com/docs/en/legal-and-compliance) are for Claude Code and Anthropic's own apps, does not permit other apps to use them on your behalf, and may act on that without notice. AI Pulse asks for your usage with that login, so this could affect your Claude account. That is why Claude is off until you turn it on in **Settings**. If you used AI Pulse before 0.4.0, an update leaves Claude as you had it.
 
 OpenCode Go also accepts `OPENCODE_API_KEY`, but only when AI Pulse is started from a terminal: macOS does not pass the variables of your shell to apps opened from Finder.
 
@@ -138,7 +138,7 @@ The main process owns all credentials and network calls; the renderer only recei
 
 | Symptom                              | Fix                                                                                                                                                                                    |
 | ------------------------------------ | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| A provider is missing                | Turn it on in Settings and sign in to it on this Mac.                                                                                                                                  |
+| A provider is missing                | Turn it on in Settings and sign in to it on this Mac. Claude is off until you do.                                                                                                      |
 | `Login expired` on a Codex account   | Settings → Accounts → **Re-authenticate**. A refused login is tried again every 15 minutes or when you click **Refresh**, a new one right away.                                        |
 | `Session expired` on Claude Code     | Open Claude Code (system login; until then, the menu bar leaves Claude out) or **Re-authenticate** (added logins).                                                                     |
 | Gemini says there is no quota        | That Google account has no Gemini Code Assist license.                                                                                                                                 |
