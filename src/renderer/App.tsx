@@ -74,7 +74,7 @@ export function App(): ReactElement {
             ))}
             {snapshot && snapshot.accounts.length === 0 ? (
               <div className="empty">
-                No signed-in provider found.
+                No signed-in provider is turned on.
                 <button className="smallButton" onClick={() => setView('settings')}>
                   Open Settings
                 </button>

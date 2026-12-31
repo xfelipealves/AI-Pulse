@@ -12,6 +12,8 @@ const shown = vi.hoisted(() => ({
   tray: undefined as EventEmitter | undefined,
   /** What may be asked for again, although it was refused. */
   askedAgain: [] as string[],
+  /** The start of the app, in order. */
+  steps: [] as string[],
   work: (): void => undefined
 }))
 
@@ -24,6 +26,14 @@ vi.mock('../src/main/activity', () => ({
 
 vi.mock('../src/main/providers/keychain', async (original) => ({ ...(await original<object>()), askKeychainAgain: () => shown.askedAgain.push('Keychain') }))
 vi.mock('../src/main/providers/http', async (original) => ({ ...(await original<object>()), forgetRefusedLogins: () => shown.askedAgain.push('logins') }))
+
+vi.mock('../src/main/settings', async (original) => ({
+  ...(await original<object>()),
+  wasOpenedBefore: () => {
+    shown.steps.push('look for an older version')
+    return false
+  }
+}))
 
 vi.mock('electron', async () => {
   const { EventEmitter } = await import('node:events')
@@ -44,7 +54,7 @@ vi.mock('electron', async () => {
   return {
     BrowserWindow,
     Tray,
-    app: Object.assign(new EventEmitter(), { setName: nothing, getPath: () => '/nowhere', getVersion: () => '9.8.7', whenReady: async () => undefined }),
+    app: Object.assign(new EventEmitter(), { setName: nothing, getPath: () => '/nowhere', getVersion: () => '9.8.7', whenReady: async () => void shown.steps.push('ready') }),
     ipcMain: { handle: nothing },
     nativeImage: { createEmpty: () => ({ addRepresentation: nothing, setTemplateImage: nothing }) },
     Menu: {
@@ -75,7 +85,7 @@ afterEach(async () => {
   app.emit('before-quit')
   app.removeAllListeners()
   powerMonitor.removeAllListeners()
-  Object.assign(shown, { title: '', refreshes: 0, page: '', browser: '', askedAgain: [] })
+  Object.assign(shown, { title: '', refreshes: 0, page: '', browser: '', askedAgain: [], steps: [] })
   vi.useRealTimers()
   vi.unstubAllEnvs()
 })
@@ -89,6 +99,11 @@ describe('the app', () => {
       await vi.advanceTimersByTimeAsync(1_000)
     }
     expect(shown.refreshes).toBe(1 + 10)
+  })
+
+  it('looks for an older version before Chromium writes the same files', async () => {
+    await start()
+    expect(shown.steps).toEqual(['look for an older version', 'ready'])
   })
 
   it('asks again for what was refused when the user clicks Refresh', async () => {

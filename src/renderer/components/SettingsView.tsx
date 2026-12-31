@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState, type ReactElement } from 'react'
 import type { PulseBridge } from '../../shared/ipc'
 import { PROVIDERS, PROVIDER_NAMES, type LoginState, type ManagedAccount, type ProviderId, type Settings, type SettingsState } from '../../shared/types'
 import { AccountsSection } from './AccountsSection'
+import { ClaudeNotice } from './ClaudeNotice'
 import { ProviderIcon } from './ProviderIcon'
 import { SecretField } from './SecretField'
 import { Toggle } from './Toggle'
@@ -86,6 +87,8 @@ export function SettingsView({ bridge, login }: { bridge: PulseBridge; login: Lo
                 </div>
                 <Toggle label={`Show ${PROVIDER_NAMES[id]}`} checked={provider.enabled} onChange={(checked) => setProvider(id, { enabled: checked })} />
               </div>
+
+              {id === 'claude' ? <ClaudeNotice enabled={provider.enabled} openExternal={bridge.openExternal} /> : null}
 
               {provider.enabled ? (
                 <div className="providerBody">

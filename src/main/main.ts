@@ -20,7 +20,7 @@ import { forgetRefusedLogins } from './providers/http'
 import { askKeychainAgain } from './providers/keychain'
 import { loadMiniMax } from './providers/minimax'
 import { loadOpenCode } from './providers/opencode'
-import { createSettingsStore, DEFAULT_SETTINGS } from './settings'
+import { createSettingsStore, DEFAULT_SETTINGS, wasOpenedBefore } from './settings'
 import { buildSnapshot, menuBarTitle, type Loader } from './snapshot'
 import { TRAY_ICON } from './trayIcon'
 import { POPUP_SIZE, belowTray, centered } from './windowPosition'
@@ -44,7 +44,7 @@ const here = path.dirname(fileURLToPath(import.meta.url))
 const { home, dataDir } = foldersFor(DEMO, { home: homedir(), dataDir: app.getPath('userData') }, tmpdir())
 const codexHome = path.join(home, '.codex')
 const sessions = createSessionReader()
-const store = createSettingsStore(dataDir, keychainCipher(safeStorage), { onLateAnswer: () => void poller.refresh() })
+const store = createSettingsStore(dataDir, keychainCipher(safeStorage), { onLateAnswer: () => void poller.refresh(), openedBefore: wasOpenedBefore(dataDir) })
 const accounts = createAccountManager({
   home,
   codexHome,
@@ -194,7 +194,7 @@ function applyLoginItem(): void {
 }
 
 function demoSettings(): Settings {
-  return { ...DEFAULT_SETTINGS, providers: { ...DEFAULT_SETTINGS.providers, gemini: { enabled: true, inMenuBar: false } } }
+  return { ...DEFAULT_SETTINGS, providers: { ...DEFAULT_SETTINGS.providers, claude: { enabled: true, inMenuBar: true }, gemini: { enabled: true, inMenuBar: false } } }
 }
 
 /** Saves the usage view and two settings views as PNGs, then quits. */
