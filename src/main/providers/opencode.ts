@@ -1,8 +1,8 @@
 import { readFile } from 'node:fs/promises'
 import path from 'node:path'
 import type { Account, UsageWindow } from '../../shared/types'
-import { KEY_PROBLEMS, type SavedKey } from '../settings'
-import { failureMessage, fetchJson, record, text, percent, type FetchJson } from './http'
+import { KEY_PROBLEMS, keyDigest, type SavedKey } from '../settings'
+import { failureMessage, fetchJson, record, text, percent, usageAnswer, type FetchJson } from './http'
 
 const USAGE_URL = 'https://opencode.ai/zen/go/v1/usage'
 const WINDOWS: Array<[key: string, label: string]> = [
@@ -11,7 +11,7 @@ const WINDOWS: Array<[key: string, label: string]> = [
   ['monthly', 'Monthly']
 ]
 
-/** Uses the key saved in AI Pulse settings; otherwise `OPENCODE_API_KEY`, then the key saved by OpenCode's `/connect`. */
+/** Uses the key saved in AI Pulse settings; otherwise `OPENCODE_API_KEY`, which only reaches apps started from a terminal, then the key saved by OpenCode's `/connect`. */
 export type OpenCodeOptions = SavedKey & {
   home: string
   env?: NodeJS.ProcessEnv
@@ -25,6 +25,7 @@ export async function loadOpenCode(options: OpenCodeOptions): Promise<Account[]>
   if (options.keyProblem) return [{ ...account, error: KEY_PROBLEMS[options.keyProblem] }]
   const key = options.apiKey ?? (options.env ?? process.env).OPENCODE_API_KEY ?? (await savedKey(options.home))
   if (!key) return [{ ...account, error: 'Add your OpenCode Go API key in Settings.' }]
+  account.login = keyDigest(key)
   try {
     return [{ ...account, windows: parseUsage(await (options.fetch ?? fetchJson)(USAGE_URL, { Authorization: `Bearer ${key}` }), (options.now ?? Date.now)()) }]
   } catch (error) {
@@ -33,7 +34,7 @@ export async function loadOpenCode(options: OpenCodeOptions): Promise<Account[]>
 }
 
 export function parseUsage(body: unknown, now: number): UsageWindow[] {
-  const usage = record(record(body)?.usage)
+  const usage = record(usageAnswer(body, ['usage']).usage)
   return WINDOWS.flatMap(([key, label]) => {
     const window = record(usage?.[key])
     const usedPercent = percent(window?.usagePercent)

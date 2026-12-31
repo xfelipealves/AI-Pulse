@@ -1,7 +1,7 @@
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from 'node:http'
 import type { AddressInfo } from 'node:net'
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { HttpError, NO_ACCESS, failureMessage, fetchJson, percent, windowLabel, withBackoff } from '../src/main/providers/http'
+import { HttpError, NO_ACCESS, failureMessage, fetchJson, forgetRefusedLogins, percent, windowLabel, withBackoff } from '../src/main/providers/http'
 
 const servers: Server[] = []
 afterEach(() => servers.splice(0).forEach((server) => server.close()))
@@ -51,6 +51,24 @@ describe('fetchJson', () => {
 
     expect(await fetchJson(url, { Authorization: 'Bearer invented', Cookie: 'session=invented' })).toEqual({ token: null, cookie: null })
   })
+
+  it('tries a refused login again when the user asks for it, but still respects a rate limit', async () => {
+    const asked: string[] = []
+    const url = await serve((request, response) => {
+      asked.push(request.url!)
+      response.writeHead(request.url === '/refused' ? 401 : 429).end()
+    })
+    const refresh = async (): Promise<number> => {
+      await failure(fetchJson(`${url}/refused`, {}))
+      await failure(fetchJson(`${url}/limited`, {}))
+      return asked.length
+    }
+
+    expect([await refresh(), await refresh()]).toEqual([2, 2])
+    forgetRefusedLogins()
+    expect(await refresh()).toBe(3)
+    expect(asked).toEqual(['/refused', '/limited', '/refused'])
+  })
 })
 
 describe('failureMessage', () => {
@@ -86,7 +104,7 @@ describe('withBackoff', () => {
 
   it('waits longer after each 429 without Retry-After, up to 15 minutes', async () => {
     const { answer, call, wait } = setup()
-    // A refresh every 20 seconds, as while Codex or Claude Code are working.
+    // Asked every 20 seconds, more often than AI Pulse refreshes.
     for (let elapsed = 0; elapsed < 60 * 60_000; elapsed += 20_000) {
       expect(await call()).toMatchObject({ status: 429 })
       wait(20_000)
@@ -116,6 +134,39 @@ describe('withBackoff', () => {
     wait(-24 * 60 * 60_000)
     await call()
     expect(answer).toHaveBeenCalledTimes(2)
+    await call()
+    expect(answer).toHaveBeenCalledTimes(2)
+  })
+
+  it('keeps reporting a refused login without asking each minute, and tries a new one right away', async () => {
+    const { answer, call, wait } = setup()
+    answer.mockRejectedValue(new HttpError(401))
+    for (let minute = 0; minute < 24 * 60; minute++) {
+      expect(await call('expired')).toMatchObject({ status: 401 })
+      wait(60_000)
+    }
+    // At 0, 1, 3 and 7 minutes, and then at the 95 quarters of an hour left in the day.
+    expect(answer).toHaveBeenCalledTimes(4 + 95)
+
+    answer.mockResolvedValue({})
+    expect(await call('renewed')).toBeUndefined()
+  })
+
+  it('waits after a refused renewal, but not for the renewal of another login', async () => {
+    const answer = vi.fn(async () => Promise.reject(new HttpError(400)))
+    const fetch = withBackoff(answer, () => 0)
+    const renew = (refreshToken: string) => failure(fetch('https://example.com/token', {}, new URLSearchParams({ refresh_token: refreshToken })))
+
+    expect([await renew('old'), await renew('old')]).toMatchObject([{ status: 400 }, { status: 400 }])
+    expect(answer).toHaveBeenCalledTimes(1)
+    await renew('new')
+    expect(answer).toHaveBeenCalledTimes(2)
+  })
+
+  it('does not wait when a proxy asks for its own login', async () => {
+    const { answer, call } = setup()
+    answer.mockRejectedValue(new HttpError(401, undefined, true))
+    await call()
     await call()
     expect(answer).toHaveBeenCalledTimes(2)
   })

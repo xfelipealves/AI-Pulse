@@ -6,13 +6,17 @@ const at = (minutes: number): string => new Date(NOW + minutes * 60_000).toISOSt
 
 describe('windowView', () => {
   it('shows usage, a level and the time to reset', () => {
-    expect(windowView({ label: '5h', usedPercent: 27.4, resetsAt: at(90) }, NOW)).toEqual({ usedPercent: 27, level: 'ok', caption: 'resets in 1h 30m' })
-    expect(windowView({ label: '5h', usedPercent: 75 }, NOW)).toEqual({ usedPercent: 75, level: 'warning', caption: '' })
-    expect(windowView({ label: '5h', usedPercent: 95, resetsAt: at(5) }, NOW).level).toBe('error')
+    expect(windowView({ label: '5h', usedPercent: 27.4, resetsAt: at(90) }, NOW, NOW)).toEqual({ usedPercent: 27, level: 'ok', caption: 'resets in 1h 30m' })
+    expect(windowView({ label: '5h', usedPercent: 75 }, NOW, NOW)).toEqual({ usedPercent: 75, level: 'warning', caption: '' })
+    expect(windowView({ label: '5h', usedPercent: 95, resetsAt: at(5) }, NOW, NOW).level).toBe('error')
   })
 
   it('treats a window whose reset has passed as unused', () => {
-    expect(windowView({ label: '5h', usedPercent: 95, resetsAt: at(-1) }, NOW)).toEqual({ usedPercent: 0, level: 'ok', caption: 'reset' })
+    expect(windowView({ label: '5h', usedPercent: 95, resetsAt: at(-1) }, NOW, NOW - 2 * 60_000)).toEqual({ usedPercent: 0, level: 'ok', caption: 'reset' })
+  })
+
+  it('believes a fresh answer over a clock that is ahead', () => {
+    expect(windowView({ label: '5h', usedPercent: 100, resetsAt: at(-60) }, NOW, NOW)).toEqual({ usedPercent: 100, level: 'error', caption: '' })
   })
 })
 

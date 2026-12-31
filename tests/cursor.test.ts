@@ -44,6 +44,26 @@ describe('loadCursor', () => {
     expect(account.email).toBe('app@example.com')
   })
 
+  it('asks for the email of each user only until it is known', async () => {
+    const emails = new Map<string, string>()
+    let user = 'user_1'
+    let online = false
+    const fetch = vi.fn(async (url: string) => (!url.endsWith('/auth/me') ? summary : online ? { email: `${user}@example.com` } : Promise.reject(new HttpError(500))))
+    const load = async (): Promise<string | undefined> => {
+      const [account] = await loadCursor({ home: '/nowhere', readKeychain: async () => idToken({ sub: `auth0|${user}` }), readAppState: async () => undefined, emails, fetch })
+      return account.email
+    }
+    const questions = (): number => fetch.mock.calls.filter(([url]) => url.endsWith('/auth/me')).length
+
+    expect(await load()).toBeUndefined()
+    online = true
+    expect([await load(), await load(), await load()]).toEqual(Array(3).fill('user_1@example.com'))
+    expect(questions()).toBe(2)
+    user = 'user_2'
+    expect(await load()).toBe('user_2@example.com')
+    expect(questions()).toBe(3)
+  })
+
   it("reads the Cursor app's own database, also while Cursor is writing to it", async () => {
     const home = await tempDir()
     const folder = path.join(home, 'Library/Application Support/Cursor/User/globalStorage')

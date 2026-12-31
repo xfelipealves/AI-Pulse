@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState, type ReactElement } from 'react'
 import type { PulseBridge } from '../../shared/ipc'
 import { PROVIDERS, PROVIDER_NAMES, type LoginState, type ManagedAccount, type ProviderId, type Settings, type SettingsState } from '../../shared/types'
 import { AccountsSection } from './AccountsSection'
+import { ClaudeNotice } from './ClaudeNotice'
 import { ProviderIcon } from './ProviderIcon'
 import { SecretField } from './SecretField'
 import { Toggle } from './Toggle'
@@ -46,14 +47,14 @@ export function SettingsView({ bridge, login }: { bridge: PulseBridge; login: Lo
         <div className="settingRow">
           <div>
             <strong>Show usage in the menu bar</strong>
-            <p>Next to the AI Pulse icon, for the providers marked below.</p>
+            <p>Next to the AI Pulse icon: the fullest limit of each provider marked below.</p>
           </div>
           <Toggle label="Show usage in the menu bar" checked={settings.showInMenuBar} onChange={(checked) => save({ ...settings, showInMenuBar: checked })} />
         </div>
         <div className="settingRow">
           <div>
             <strong>Refresh every</strong>
-            <p>Also refreshes when Codex or Claude Code are working.</p>
+            <p>At least every minute while Codex or Claude Code is working.</p>
           </div>
           <select value={settings.refreshSeconds} onChange={(event) => save({ ...settings, refreshSeconds: Number(event.target.value) })}>
             {Object.entries(REFRESH_LABELS).map(([seconds, label]) => (
@@ -87,6 +88,8 @@ export function SettingsView({ bridge, login }: { bridge: PulseBridge; login: Lo
                 <Toggle label={`Show ${PROVIDER_NAMES[id]}`} checked={provider.enabled} onChange={(checked) => setProvider(id, { enabled: checked })} />
               </div>
 
+              {id === 'claude' ? <ClaudeNotice enabled={provider.enabled} openExternal={bridge.openExternal} /> : null}
+
               {provider.enabled ? (
                 <div className="providerBody">
                   <label className="checkRow">
@@ -98,7 +101,7 @@ export function SettingsView({ bridge, login }: { bridge: PulseBridge; login: Lo
                     <SecretField
                       label="API key"
                       stored={secrets.opencodeApiKey}
-                      placeholder="Leave empty to use OPENCODE_API_KEY or OpenCode's saved key"
+                      placeholder="Leave empty to use OpenCode's saved key"
                       onSave={(value) => bridge.setSecret('opencodeApiKey', value).then(setState)}
                     />
                   ) : null}

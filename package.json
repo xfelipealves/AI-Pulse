@@ -70,6 +70,11 @@
     "files": [
       "out/**"
     ],
+    "electronFuses": {
+      "runAsNode": false,
+      "enableNodeOptionsEnvironmentVariable": false,
+      "enableNodeCliInspectArguments": false
+    },
     "mac": {
       "category": "public.app-category.developer-tools",
       "icon": "assets/ai-pulse.icns",

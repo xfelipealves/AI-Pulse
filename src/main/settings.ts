@@ -1,8 +1,11 @@
-import { mkdir, readFile, rename, writeFile } from 'node:fs/promises'
+import { createHash } from 'node:crypto'
+import { existsSync } from 'node:fs'
+import { access, mkdir, readFile, rename, writeFile } from 'node:fs/promises'
 import path from 'node:path'
 import { PROVIDERS, type ProviderId, type SecretKey, type Settings } from '../shared/types'
 
-const DEFAULT_ON: ProviderId[] = ['codex', 'claude', 'cursor']
+/** Claude is not here: Anthropic does not permit other apps to use its login, so only the user can turn it on. */
+const DEFAULT_ON: ProviderId[] = ['codex', 'cursor']
 const MENU_BAR_DEFAULT: ProviderId[] = ['codex', 'claude']
 
 export const DEFAULT_SETTINGS: Settings = {
@@ -11,6 +14,20 @@ export const DEFAULT_SETTINGS: Settings = {
   refreshSeconds: 60,
   launchAtLogin: false,
   minimaxRegion: 'global'
+}
+
+/** The defaults up to 0.3.1, which saved `settings.json` only when the user changed something. */
+const DEFAULTS_BEFORE_0_4: Settings = { ...DEFAULT_SETTINGS, providers: { ...DEFAULT_SETTINGS.providers, claude: { enabled: true, inMenuBar: true } } }
+
+/** Written by Chromium, next to the settings, whenever any version of the app opens. */
+const CHROMIUM_FILES = ['Preferences', 'Local State', 'Local Storage']
+
+/**
+ * Whether AI Pulse has been opened on this Mac before. Ask before the app is ready, since Chromium also writes
+ * its files on a first launch. The folder alone proves nothing: Electron creates it when asked for its path.
+ */
+export function wasOpenedBefore(directory: string): boolean {
+  return CHROMIUM_FILES.some((name) => existsSync(path.join(directory, name)))
 }
 
 export const REFRESH_CHOICES = [30, 60, 120, 300]
@@ -45,18 +62,25 @@ export const KEY_PROBLEMS = {
   unreadable: 'Your saved API key could not be read. Reopen AI Pulse and choose Always Allow, or save the key again in Settings.'
 }
 
+/** Tells two API keys apart without revealing either. */
+export function keyDigest(apiKey: string): string {
+  return createHash('sha256').update(apiKey).digest('hex').slice(0, 8)
+}
+
 type StoreOptions = {
   /** How long `secret()` waits for the user to answer a Keychain prompt. */
   patienceMs?: number
   /** Called when a key that `secret()` stopped waiting for has been read or refused. */
   onLateAnswer?: () => void
+  /** From `wasOpenedBefore`. Without saved settings, it tells an update from a new installation. */
+  openedBefore?: boolean
 }
 
 /**
  * Settings live in `settings.json`; API keys are encrypted with `cipher`
  * (Electron safeStorage, backed by the macOS Keychain) in `secrets.json`.
  */
-export function createSettingsStore(directory: string, cipher: Cipher, { patienceMs = 3_000, onLateAnswer }: StoreOptions = {}) {
+export function createSettingsStore(directory: string, cipher: Cipher, { patienceMs = 3_000, onLateAnswer, openedBefore = false }: StoreOptions = {}) {
   const settingsPath = path.join(directory, 'settings.json')
   const secretsPath = path.join(directory, 'secrets.json')
 
@@ -111,7 +135,15 @@ export function createSettingsStore(directory: string, cipher: Cipher, { patienc
 
   return {
     async load(): Promise<Settings> {
-      return normalizeSettings(await readJson(settingsPath))
+      const saved = await access(settingsPath).then(
+        () => true,
+        () => false
+      )
+      if (saved) return normalizeSettings(await readJson(settingsPath))
+      const first = openedBefore ? DEFAULTS_BEFORE_0_4 : DEFAULT_SETTINGS
+      // Saved at once: from the next launch on, a new installation has Chromium's files too.
+      await inSettingsOrder(() => writeJson(settingsPath, first)).catch(() => undefined)
+      return first
     },
     async save(settings: Settings): Promise<Settings> {
       const normalized = normalizeSettings(settings)

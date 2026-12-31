@@ -1,4 +1,4 @@
-import { mkdir, rm } from 'node:fs/promises'
+import { mkdir, mkdtemp, rm } from 'node:fs/promises'
 import path from 'node:path'
 import type { ManagedAccount } from '../../shared/types'
 import { deleteKeychain, readKeychain, type KeychainReader } from '../providers/keychain'
@@ -32,7 +32,12 @@ export async function listClaudeAccounts(home: string, managedRoot: string, keyc
 /** Config directory for a login: an existing managed one, a new one, or none for the system login. */
 export async function claudeConfigDirFor(managedRoot: string, id: string | undefined, now = Date.now()): Promise<string | undefined> {
   if (id === 'claude:system') return undefined
-  const name = id ? id.replace(/^claude:/, '') : `account-${now.toString(36)}`
+  if (!id) {
+    await mkdir(managedRoot, { recursive: true, mode: 0o700 })
+    // The time keeps accounts in the order they were added. Alone, it would give two requests at once the same folder.
+    return mkdtemp(path.join(managedRoot, `account-${now.toString(36)}-`))
+  }
+  const name = id.replace(/^claude:/, '')
   if (!/^[\w-]+$/.test(name)) throw new Error('Invalid account')
   const directory = path.join(managedRoot, name)
   await mkdir(directory, { recursive: true, mode: 0o700 })

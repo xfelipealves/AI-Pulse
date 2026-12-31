@@ -1,4 +1,4 @@
-import { BrowserWindow, Menu, Tray, app, ipcMain, nativeImage, safeStorage, screen, shell } from 'electron'
+import { BrowserWindow, Menu, Tray, app, ipcMain, nativeImage, powerMonitor, safeStorage, screen, shell } from 'electron'
 import { homedir, tmpdir } from 'node:os'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
@@ -16,9 +16,11 @@ import { loadCodex } from './providers/codex'
 import { createSessionReader } from './providers/codexSessions'
 import { loadCursor } from './providers/cursor'
 import { loadGemini } from './providers/gemini'
+import { forgetRefusedLogins } from './providers/http'
+import { askKeychainAgain } from './providers/keychain'
 import { loadMiniMax } from './providers/minimax'
 import { loadOpenCode } from './providers/opencode'
-import { createSettingsStore, DEFAULT_SETTINGS } from './settings'
+import { createSettingsStore, DEFAULT_SETTINGS, wasOpenedBefore } from './settings'
 import { buildSnapshot, menuBarTitle, type Loader } from './snapshot'
 import { TRAY_ICON } from './trayIcon'
 import { POPUP_SIZE, belowTray, centered } from './windowPosition'
@@ -30,6 +32,9 @@ process.env.PATH = augmentedPath()
 const DEMO = process.env.AI_PULSE_DEMO === '1'
 const CAPTURE_DIR = process.env.AI_PULSE_CAPTURE
 
+/** The page of the newest version. It opens in the browser, so the app itself never asks for updates. */
+const RELEASES = 'https://github.com/xfelipealves/AI-Pulse/releases/latest'
+
 /** The installed app, as opposed to a demo or a development run, which may be open next to it. */
 const INSTALLED = app.isPackaged && !DEMO
 // Two copies would share one data folder, undo each other's settings and break a sign-in in progress.
@@ -39,7 +44,7 @@ const here = path.dirname(fileURLToPath(import.meta.url))
 const { home, dataDir } = foldersFor(DEMO, { home: homedir(), dataDir: app.getPath('userData') }, tmpdir())
 const codexHome = path.join(home, '.codex')
 const sessions = createSessionReader()
-const store = createSettingsStore(dataDir, keychainCipher(safeStorage), { onLateAnswer: () => void poller.refresh() })
+const store = createSettingsStore(dataDir, keychainCipher(safeStorage), { onLateAnswer: () => void poller.refresh(), openedBefore: wasOpenedBefore(dataDir) })
 const accounts = createAccountManager({
   home,
   codexHome,
@@ -47,7 +52,7 @@ const accounts = createAccountManager({
   onLoginState: (state) => window?.webContents.send(CHANNELS.loginStateUpdated, state),
   onAccountsChanged: () => {
     window?.webContents.send(CHANNELS.accountsChanged)
-    void poller.refresh()
+    void refreshOnRequest()
   }
 })
 
@@ -57,10 +62,12 @@ let snapshot: Snapshot | undefined
 let settings: Settings = DEFAULT_SETTINGS
 let isQuitting = false
 
+const cursorEmails = new Map<string, string>()
+
 const loaders: Record<ProviderId, Loader['load']> = {
   codex: () => loadCodex({ codexHome, latestSamples: sessions.latestSamples }),
   claude: () => loadClaude({ home, managedRoot: accounts.claudeRoot }),
-  cursor: () => loadCursor({ home }),
+  cursor: () => loadCursor({ home, emails: cursorEmails }),
   gemini: () => loadGemini({ home }),
   opencode: async () => loadOpenCode({ home, ...(await store.secret('opencodeApiKey')) }),
   minimax: async () => loadMiniMax({ ...(await store.secret('minimaxApiKey')), region: settings.minimaxRegion })
@@ -68,7 +75,8 @@ const loaders: Record<ProviderId, Loader['load']> = {
 
 const poller = createPoller({
   intervalMs: () => settings.refreshSeconds * 1000,
-  minGapMs: 20_000,
+  // A CLI writes files all the time while it works, so this is how often every provider is asked then.
+  minGapMs: 60_000,
   load: async () => {
     activity.attach()
     const enabled = PROVIDERS.filter((id) => settings.providers[id].enabled)
@@ -91,6 +99,11 @@ app.whenReady().then(async () => {
   window.once('ready-to-show', () => showWindow(false))
   if (CAPTURE_DIR) window.webContents.once('did-finish-load', () => void captureScreens(CAPTURE_DIR))
   poller.start()
+  powerMonitor.on('resume', () => {
+    // The numbers are from before the sleep; this marks them until new ones arrive.
+    updateTrayTitle()
+    void poller.wake()
+  })
 })
 
 app.on('before-quit', () => {
@@ -125,7 +138,9 @@ function createWindow(): BrowserWindow {
     created.hide()
   })
   keepOnOwnPage(created.webContents, (url) => void shell.openExternal(url))
-  if (process.env.ELECTRON_RENDERER_URL) void created.loadURL(process.env.ELECTRON_RENDERER_URL)
+  // Set by `npm run dev`. The installed app ignores it, since the page loaded here can read and change the accounts.
+  const devServer = app.isPackaged ? undefined : process.env.ELECTRON_RENDERER_URL
+  if (devServer) void created.loadURL(devServer)
   else void created.loadFile(path.join(here, '../renderer/index.html'))
   return created
 }
@@ -135,9 +150,21 @@ function createTray(): Tray {
   created.setToolTip('AI Pulse')
   created.on('click', () => (window?.isVisible() ? window.hide() : showWindow(true)))
   created.on('right-click', () => {
-    Menu.buildFromTemplate([{ label: 'Refresh', click: () => void poller.refresh() }, { type: 'separator' }, { label: 'Quit AI Pulse', click: () => app.quit() }]).popup()
+    Menu.buildFromTemplate([
+      { label: 'Refresh', click: () => void refreshOnRequest() },
+      { type: 'separator' },
+      { label: `AI Pulse ${app.getVersion()} · Check for Updates`, click: () => void shell.openExternal(RELEASES) },
+      { label: 'Quit AI Pulse', click: () => app.quit() }
+    ]).popup()
   })
   return created
+}
+
+/** Unlike the regular refreshes, this one tries refused logins again and may bring back a Keychain prompt that was refused. */
+function refreshOnRequest(): Promise<void> {
+  askKeychainAgain()
+  forgetRefusedLogins()
+  return poller.refresh()
 }
 
 function updateTrayTitle(): void {
@@ -167,7 +194,7 @@ function applyLoginItem(): void {
 }
 
 function demoSettings(): Settings {
-  return { ...DEFAULT_SETTINGS, providers: { ...DEFAULT_SETTINGS.providers, gemini: { enabled: true, inMenuBar: false } } }
+  return { ...DEFAULT_SETTINGS, providers: { ...DEFAULT_SETTINGS.providers, claude: { enabled: true, inMenuBar: true }, gemini: { enabled: true, inMenuBar: false } } }
 }
 
 /** Saves the usage view and two settings views as PNGs, then quits. */
@@ -194,7 +221,7 @@ async function settingsState(): Promise<SettingsState> {
 
 function registerIpc(): void {
   ipcMain.handle(CHANNELS.snapshot, () => snapshot ?? null)
-  ipcMain.handle(CHANNELS.refresh, () => poller.refresh())
+  ipcMain.handle(CHANNELS.refresh, () => refreshOnRequest())
   ipcMain.handle(CHANNELS.quit, () => app.quit())
 
   ipcMain.handle(CHANNELS.getSettings, () => settingsState())
@@ -208,6 +235,8 @@ function registerIpc(): void {
   ipcMain.handle(CHANNELS.setSecret, async (_event, key: SecretKey, value: string | null) => {
     if (key !== 'opencodeApiKey' && key !== 'minimaxApiKey') throw new Error('Unknown secret')
     await store.setSecret(key, typeof value === 'string' ? value : null)
+    // The same key may work now, such as after the user renewed the plan.
+    forgetRefusedLogins()
     void poller.refresh()
     return settingsState()
   })

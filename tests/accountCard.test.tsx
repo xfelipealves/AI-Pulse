@@ -9,7 +9,8 @@ const windows = [{ label: '5h', usedPercent: 42, resetsAt: hoursAgo(-1) }]
 
 /** The visible text of a card. */
 function card(account: Partial<Account>): string {
-  const markup = renderToStaticMarkup(<AccountCard account={{ id: 'x', provider: 'codex', active: true, windows, ...account }} now={NOW} showActive={false} />)
+  const readAt = account.updatedAt ? Date.parse(account.updatedAt) : NOW
+  const markup = renderToStaticMarkup(<AccountCard account={{ id: 'x', provider: 'codex', active: true, windows, ...account }} now={NOW} readAt={readAt} showActive={false} />)
   return markup
     .replace(/<[^>]+>/g, ' ')
     .replace(/&#x27;/g, "'")

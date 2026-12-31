@@ -34,34 +34,48 @@ const FIRST_WAIT_MS = 60_000
 const LONGEST_WAIT_MS = 60 * 60_000
 const LONGEST_GUESS_MS = 15 * 60_000
 
+/** A URL and login that is not asked again until `until`, and the `status` it answered last. */
+type Wait = { status: number; since: number; until: number; next: number }
+
 /**
- * After a 429, fails at once instead of calling again until `Retry-After` has passed, or for
- * 1, 2, 4, 8 and then 15 minutes without that header. Each URL and login waits on its own.
+ * After a 429 or a refused login, fails the same way at once instead of calling again until
+ * `Retry-After` has passed, or for 1, 2, 4, 8 and then 15 minutes without that header.
+ * Each URL and login waits on its own, so a new login is tried right away.
  */
-export function withBackoff(fetch: FetchJson, now: () => number = Date.now): FetchJson {
-  const waits = new Map<string, { since: number; until: number; next: number }>()
+export function withBackoff(fetch: FetchJson, now: () => number = Date.now, waits = new Map<string, Wait>()): FetchJson {
   return async (url, headers, body) => {
     const key = createHash('sha256')
-      .update(JSON.stringify([url, headers]))
+      .update(JSON.stringify([url, headers, body instanceof URLSearchParams ? body.toString() : body]))
       .digest('hex')
     const wait = waits.get(key)
     // Before `since`, the clock was set back and the time left is unknown, so ask again.
-    if (wait && now() >= wait.since && now() < wait.until) throw new HttpError(429, wait.until - now())
+    if (wait && now() >= wait.since && now() < wait.until) throw new HttpError(wait.status, wait.until - now())
     try {
       const result = await fetch(url, headers, body)
       waits.delete(key)
       return result
     } catch (error) {
-      if (error instanceof HttpError && error.status === 429) {
+      if (error instanceof HttpError && (error.status === 429 || refusedLogin(error, body))) {
         const guess = wait?.next ?? FIRST_WAIT_MS
-        waits.set(key, { since: now(), until: now() + Math.min(error.retryAfterMs ?? guess, LONGEST_WAIT_MS), next: Math.min(guess * 2, LONGEST_GUESS_MS) })
+        waits.set(key, { status: error.status, since: now(), until: now() + Math.min(error.retryAfterMs ?? guess, LONGEST_WAIT_MS), next: Math.min(guess * 2, LONGEST_GUESS_MS) })
       }
       throw error
     }
   }
 }
 
-export const fetchJson: FetchJson = withBackoff(request)
+/** A form is only sent to renew a login, and OAuth servers answer 400 when they no longer accept it. */
+function refusedLogin(error: HttpError, body: unknown): boolean {
+  return !error.webPage && (error.status === 401 || (error.status === 400 && body instanceof URLSearchParams))
+}
+
+const waits = new Map<string, Wait>()
+export const fetchJson: FetchJson = withBackoff(request, Date.now, waits)
+
+/** Lets the next refresh try refused logins again, for one that the user asked for. A rate limit still holds. */
+export function forgetRefusedLogins(): void {
+  for (const [key, wait] of waits) if (wait.status !== 429) waits.delete(key)
+}
 
 export const NO_ACCESS = 'This account has no access to its usage data.'
 
@@ -95,6 +109,16 @@ export function percent(value: unknown): number | undefined {
 
 export function record(value: unknown): Record<string, unknown> | undefined {
   return typeof value === 'object' && value !== null && !Array.isArray(value) ? (value as Record<string, unknown>) : undefined
+}
+
+/**
+ * The body of a usage answer. Throws when it has none of the fields the provider sends to every account:
+ * an error or a new format says nothing about the usage, unlike a known field that is empty.
+ */
+export function usageAnswer(body: unknown, fields: string[]): Record<string, unknown> {
+  const data = record(body)
+  if (!data || !fields.some((field) => field in data)) throw new Error('Unexpected answer')
+  return data
 }
 
 export function text(value: unknown): string | undefined {

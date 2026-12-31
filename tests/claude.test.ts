@@ -118,6 +118,17 @@ describe('loadClaude', () => {
     ])
   })
 
+  it('shows the weekly limits of single models that the plan has', () => {
+    const body = { ...usage(5), seven_day_opus: { utilization: 100, resets_at: '2026-10-09T00:59:59Z' }, seven_day_sonnet: { utilization: 0, resets_at: null } }
+    expect(parseUsage(body).map((window) => [window.label, window.usedPercent])).toEqual([
+      ['5h', 5],
+      ['Weekly', 33],
+      ['Opus', 100],
+      ['Sonnet', 0]
+    ])
+    expect(parseUsage(usage(5)).map((window) => window.label)).toEqual(['5h', 'Weekly'])
+  })
+
   it('falls back to the credentials file and returns nothing without any login', async () => {
     const { home, managedRoot } = await setup()
     const fetch = vi.fn(async () => usage(1))

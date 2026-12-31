@@ -32,6 +32,30 @@ describe('createSessionReader', () => {
     expect(samples.get('acct-a')?.primary?.usedPercent).toBe(90)
   })
 
+  it('looks at the newest sessions first, also across the new year', async () => {
+    const sessions = await tempDir()
+    const newYear = Date.parse('2027-01-01T03:10:00.000Z')
+    await writeSession(sessions, '2026-12-31', '2026-12-31T23-40', [metaLine('acct-a'), limitsLine('2027-01-01T02:55:00.000Z', 95)], new Date('2027-01-01T02:55:00.000Z'))
+    await writeSession(sessions, '2027-01-01', '2027-01-01T00-05', [metaLine('acct-a'), limitsLine('2027-01-01T03:06:00.000Z', 3)], new Date('2027-01-01T03:06:00.000Z'))
+
+    for (const maxFiles of [1, 200]) {
+      const samples = await createSessionReader().latestSamples({ sessionsDir: sessions, now: () => newYear, maxFiles })
+      expect(samples.get('acct-a')?.primary?.usedPercent).toBe(3)
+    }
+  })
+
+  it('leaves out limits from last week or from the future, although their session was just written to', async () => {
+    const sessions = await tempDir()
+    const day = 24 * 60
+    await writeSession(sessions, '2026-09-29', 'resumed', [metaLine('acct-a'), limitsLine(iso(7 * day + 1), 95)], minutesAgo(1))
+    await writeSession(sessions, '2026-10-06', 'clock-set-back', [metaLine('acct-b'), limitsLine(iso(-2), 95)], minutesAgo(1))
+    await writeSession(sessions, '2026-09-29', 'this-week', [metaLine('acct-c'), limitsLine(iso(7 * day - 1), 40)], minutesAgo(1))
+
+    const samples = await createSessionReader().latestSamples({ sessionsDir: sessions, now })
+
+    expect([...samples.keys()]).toEqual(['acct-c'])
+  })
+
   it('ignores sessions without an account, samples older than the age limit, and stray files', async () => {
     const sessions = await tempDir()
     await writeSession(sessions, '2026-10-06', 'anon', [metaLine(), limitsLine(iso(1), 99)], minutesAgo(1))
@@ -78,6 +102,11 @@ describe('createSessionReader', () => {
     const sessions = await tempDir()
     const file = await writeSession(sessions, '2026-10-06', 'live', [metaLine('acct-a'), limitsLine(iso(10), 10)], minutesAgo(10))
     const reader = createSessionReader()
+    expect((await reader.latestSamples({ sessionsDir: sessions, now })).get('acct-a')?.primary?.usedPercent).toBe(10)
+
+    // The same size and time, so nothing says that it changed.
+    await writeFile(file, `${metaLine('acct-a')}\n${limitsLine(iso(10), 20)}\n`)
+    await utimes(file, minutesAgo(10), minutesAgo(10))
     expect((await reader.latestSamples({ sessionsDir: sessions, now })).get('acct-a')?.primary?.usedPercent).toBe(10)
 
     await appendFile(file, `${limitsLine(iso(1), 77)}\n`)

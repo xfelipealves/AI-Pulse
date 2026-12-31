@@ -4,7 +4,7 @@ import { readFile, readdir, stat } from 'node:fs/promises'
 import path from 'node:path'
 import { promisify } from 'node:util'
 import type { Account, UsageWindow } from '../../shared/types'
-import { capitalize, failureMessage, fetchJson, percent, record, text, type FetchJson } from './http'
+import { capitalize, failureMessage, fetchJson, percent, record, text, usageAnswer, type FetchJson } from './http'
 import { readKeychain, type KeychainReader } from './keychain'
 
 const execFileAsync = promisify(execFile)
@@ -14,9 +14,12 @@ const KEYCHAIN_SERVICE = 'Claude Code-credentials'
 const EXPIRED = 'Session expired. Re-authenticate this account.'
 /** Claude Code renews its own login when it runs, so signing in again is not needed. */
 const SYSTEM_EXPIRED = 'Session expired. Open Claude Code to renew it.'
+/** Some plans also have a weekly limit for one model. The others are null. */
 const WINDOWS: Array<[key: string, label: string]> = [
   ['five_hour', '5h'],
-  ['seven_day', 'Weekly']
+  ['seven_day', 'Weekly'],
+  ['seven_day_opus', 'Opus'],
+  ['seven_day_sonnet', 'Sonnet']
 ]
 
 /** A Claude Code login: the default one, or one kept in its own `CLAUDE_CONFIG_DIR`. */
@@ -107,7 +110,7 @@ export async function loadClaude(options: ClaudeOptions): Promise<Account[]> {
 }
 
 function accountOf(login: ClaudeLogin): Account {
-  return { id: login.id, provider: 'claude', email: login.email, active: !login.configDir, windows: [] }
+  return { id: login.id, provider: 'claude', email: login.email, login: login.organizationId, active: !login.configDir, windows: [] }
 }
 
 /** Such a managed login would only repeat the default one. One email can have a personal plan and a team seat. */
@@ -135,9 +138,12 @@ async function loadLogin(login: ClaudeLogin, raw: string | undefined, options: C
 }
 
 export function parseUsage(body: unknown): UsageWindow[] {
-  const data = record(body)
+  const data = usageAnswer(
+    body,
+    WINDOWS.map(([key]) => key)
+  )
   return WINDOWS.flatMap(([key, label]) => {
-    const window = record(data?.[key])
+    const window = record(data[key])
     const usedPercent = percent(window?.utilization)
     return usedPercent === undefined ? [] : [{ label, usedPercent, resetsAt: text(window?.resets_at) }]
   })

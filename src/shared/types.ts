@@ -18,9 +18,18 @@ export type UsageWindow = {
   resetsAt?: string
 }
 
-/** Usage at `now`: a window whose reset time has passed is unused again. */
-export function currentPercent(window: UsageWindow, now: number): number {
-  return window.resetsAt && Date.parse(window.resetsAt) <= now ? 0 : Math.round(window.usedPercent)
+/**
+ * Whether the window has reset since its values were read at `readAt`. A provider only reports windows
+ * that are still open, so a reset before the reading means that this Mac's clock is ahead.
+ */
+export function hasReset(window: UsageWindow, now: number, readAt: number): boolean {
+  const resetsAt = Date.parse(window.resetsAt ?? '')
+  return resetsAt > readAt && resetsAt <= now
+}
+
+/** Usage at `now`: a window that has reset is unused again. */
+export function currentPercent(window: UsageWindow, now: number, readAt: number): number {
+  return hasReset(window, now, readAt) ? 0 : Math.round(window.usedPercent)
 }
 
 export type Account = {
@@ -28,6 +37,8 @@ export type Account = {
   id: string
   provider: ProviderId
   email?: string
+  /** Tells apart logins that share an ID and an email: the organization, or a digest of the API key. */
+  login?: string
   plan?: string
   /** The account the provider's CLI or app is currently signed in with. */
   active: boolean
@@ -42,6 +53,11 @@ export type Account = {
 export type Snapshot = {
   generatedAt: string
   accounts: Account[]
+}
+
+/** When the values of an account were read. */
+export function readTime(account: Account, snapshot: Snapshot): number {
+  return Date.parse(account.updatedAt ?? snapshot.generatedAt)
 }
 
 export type ProviderSettings = {

@@ -1,11 +1,11 @@
-import { chmod, mkdir, readFile, readdir, writeFile } from 'node:fs/promises'
+import { chmod, mkdir, readFile, readdir, stat, writeFile } from 'node:fs/promises'
 import path from 'node:path'
 import { describe, expect, it, vi } from 'vitest'
 import { augmentedPath, findBinary, firstUrl } from '../src/main/accounts/cli'
 import { activateCodexAccount, listCodexAccounts, removeCodexAccount, storeCodexLogin } from '../src/main/accounts/codexAccounts'
 import { claudeConfigDirFor, listClaudeAccounts, removeClaudeAccount } from '../src/main/accounts/claudeAccounts'
 import { keychainServiceFor } from '../src/main/providers/claude'
-import { readKeychain } from '../src/main/providers/keychain'
+import { askKeychainAgain, readKeychain } from '../src/main/providers/keychain'
 import { member, tempDir, writeAuth } from './helpers'
 
 async function codexHome(): Promise<string> {
@@ -94,6 +94,20 @@ describe('Codex accounts', () => {
     expect((await readdir(path.join(home, 'auth-profiles'))).sort()).toEqual(['a.json', 'loginB.json', 'new.person.json'])
     await expect(readdir(again)).rejects.toThrow()
   })
+
+  it('keeps the logins that it copies readable only by the user', async () => {
+    const home = await tempDir()
+    await writeAuth(path.join(home, 'auth.json'), 'acct-a', { email: 'a@example.com' })
+    const login = await tempDir()
+    await writeAuth(path.join(login, 'auth.json'), 'acct-b', { email: 'b@example.com' })
+
+    await storeCodexLogin(home, login)
+    await activateCodexAccount(home, 'codex:acct-b')
+
+    const permissions = async (file: string): Promise<string> => ((await stat(path.join(home, file))).mode & 0o777).toString(8)
+    for (const file of ['auth.json', 'auth-profiles/a.json', 'auth-profiles/b.json']) expect(await permissions(file)).toBe('600')
+    expect(await permissions('auth-profiles')).toBe('700')
+  })
 })
 
 describe('Codex logins that share a ChatGPT workspace', () => {
@@ -140,8 +154,17 @@ describe('Claude config directories', () => {
   it('creates a directory for new logins and rejects path tricks', async () => {
     const root = await tempDir()
     expect(await claudeConfigDirFor(root, 'claude:system')).toBeUndefined()
-    expect(await claudeConfigDirFor(root, undefined, 36)).toBe(path.join(root, 'account-10'))
+    const directory = await claudeConfigDirFor(root, undefined, 36)
+    expect(directory?.startsWith(path.join(root, 'account-10-'))).toBe(true)
+    expect(await claudeConfigDirFor(root, `claude:${path.basename(directory!)}`)).toBe(directory)
     await expect(claudeConfigDirFor(root, 'claude:../../etc')).rejects.toThrow('Invalid account')
+  })
+
+  it('gives two sign-ins at the same moment a folder each, since one that fails deletes its own', async () => {
+    const root = path.join(await tempDir(), 'claude-accounts')
+    const folders = await Promise.all([1, 2].map(() => claudeConfigDirFor(root, undefined, 36)))
+    expect(new Set(folders).size).toBe(2)
+    expect((await stat(folders[0]!)).mode & 0o777).toBe(0o700)
   })
 })
 
@@ -197,6 +220,28 @@ describe('readKeychain', () => {
     expect(await readKeychain('service', await fakeSecurity('echo "$3"'))).toBe('service')
     expect(await readKeychain('service', await fakeSecurity('exit 44'))).toBeUndefined()
     await expect(readKeychain('service', await fakeSecurity('echo invented-secret; exit 36'))).rejects.toThrow(/^The Keychain could not be read$/)
+  })
+
+  it('does not ask again on every refresh after a refusal, only later or on request', async () => {
+    const log = path.join(await tempDir(), 'calls')
+    const refuse = await fakeSecurity(`echo "$3" >> "${log}"; exit 128`)
+    let time = 0
+    const callsAfter = async (service: string, minute: number, security = refuse): Promise<number> => {
+      time = minute * 60_000
+      await expect(readKeychain(service, security, () => time)).rejects.toThrow('The Keychain could not be read')
+      return (await readFile(log, 'utf8')).trim().split('\n').length
+    }
+
+    expect([await callsAfter('claude', 0), await callsAfter('claude', 1), await callsAfter('claude', 14)]).toEqual([1, 1, 1])
+    expect(await callsAfter('cursor', 14)).toBe(2)
+    expect(await callsAfter('claude', 15)).toBe(3)
+    askKeychainAgain()
+    expect(await callsAfter('claude', 16)).toBe(4)
+    // The clock is set back.
+    expect(await callsAfter('claude', -600)).toBe(5)
+
+    const notShown = await fakeSecurity(`echo "$3" >> "${log}"; exit 36`)
+    expect([await callsAfter('locked', 0, notShown), await callsAfter('locked', 1, notShown)]).toEqual([6, 7])
   })
 })
 

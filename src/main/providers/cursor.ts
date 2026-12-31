@@ -3,7 +3,7 @@ import { access } from 'node:fs/promises'
 import path from 'node:path'
 import { promisify } from 'node:util'
 import type { Account, UsageWindow } from '../../shared/types'
-import { NO_ACCESS, capitalize, failureMessage, fetchJson, percent, record, text, type FetchJson } from './http'
+import { NO_ACCESS, capitalize, failureMessage, fetchJson, percent, record, text, usageAnswer, type FetchJson } from './http'
 import { readKeychain, type KeychainReader } from './keychain'
 
 const execFileAsync = promisify(execFile)
@@ -21,6 +21,8 @@ export type CursorOptions = {
   readKeychain?: KeychainReader
   /** Defaults to reading the Cursor app's local state database with the system `sqlite3`. */
   readAppState?: () => Promise<CursorState | undefined>
+  /** The email of each user ID already asked for. Keep it between calls, so that a refresh costs one request instead of two. */
+  emails?: Map<string, string>
   fetch?: FetchJson
 }
 
@@ -37,7 +39,7 @@ export async function loadCursor(options: CursorOptions): Promise<Account[]> {
     const state = await readState().catch((error: unknown) => void (failure = error))
     const userId = userIdFromToken(state?.accessToken)
     if (!state?.accessToken || !userId) continue
-    const account = await loadAccount(state, userId, options.fetch ?? fetchJson)
+    const account = await loadAccount(state, userId, options)
     if (account.error !== EXPIRED && account.error !== NO_ACCESS) return [account]
     refused = [account]
   }
@@ -46,16 +48,18 @@ export async function loadCursor(options: CursorOptions): Promise<Account[]> {
 }
 
 /** The three meters Cursor's dashboard shows for the billing cycle: total, Cursor models (`Cursor`) and other models (`Other`). */
-async function loadAccount(state: CursorState, userId: string, fetch: FetchJson): Promise<Account> {
+async function loadAccount(state: CursorState, userId: string, { fetch = fetchJson, emails = new Map() }: CursorOptions): Promise<Account> {
   const headers = { Cookie: `WorkosCursorSessionToken=${userId}%3A%3A${state.accessToken}` }
   // The person is part of the ID: the CLI session has no email to notice that somebody else signed in.
   const account: Account = { id: `cursor:${userId}`, provider: 'cursor', email: state.email, active: true, windows: [] }
   try {
-    const [summary, me] = await Promise.all([fetch(USAGE_URL, headers), fetch(ME_URL, headers).catch(() => undefined)])
+    const askEmail = async (): Promise<string | undefined> => text(record(await fetch(ME_URL, headers).catch(() => undefined))?.email)
+    const [summary, email] = await Promise.all([fetch(USAGE_URL, headers), emails.get(userId) ?? askEmail()])
+    if (email) emails.set(userId, email)
     const membership = text(record(summary)?.membershipType) ?? state.membership
     return {
       ...account,
-      email: text(record(me)?.email) ?? account.email,
+      email: email ?? account.email,
       plan: membership ? `Cursor ${capitalize(membership)}` : undefined,
       windows: parseUsage(summary)
     }
@@ -65,9 +69,9 @@ async function loadAccount(state: CursorState, userId: string, fetch: FetchJson)
 }
 
 export function parseUsage(body: unknown): UsageWindow[] {
-  const data = record(body)
-  const plan = record(record(data?.individualUsage)?.plan)
-  const resetsAt = text(data?.billingCycleEnd)
+  const data = usageAnswer(body, ['individualUsage', 'billingCycleEnd', 'membershipType'])
+  const plan = record(record(data.individualUsage)?.plan)
+  const resetsAt = text(data.billingCycleEnd)
   const used = typeof plan?.used === 'number' ? plan.used : undefined
   const limit = typeof plan?.limit === 'number' && plan.limit > 0 ? plan.limit : undefined
   const total = percent(plan?.totalPercentUsed) ?? (used !== undefined && limit ? percent((used / limit) * 100) : undefined)
