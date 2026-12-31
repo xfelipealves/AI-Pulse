@@ -52,6 +52,20 @@ describe('createPoller', () => {
     expect(load).toHaveBeenCalledTimes(2)
   })
 
+  it('loads once, not twice, when the interval and the gap after activity end together', async () => {
+    const clock = fakeTimers()
+    const load = vi.fn(() => new Promise<void>((resolve) => void clock.setTimer(resolve, 5_000)))
+    const poller = createPoller({ load, intervalMs: 60_000, minGapMs: 60_000, ...clock })
+    poller.start()
+    for (let elapsed = 0; elapsed < 20 * 60_000; elapsed += 5_000) {
+      poller.nudge()
+      await clock.advance(5_000)
+    }
+
+    // At the start and after each of the 20 minutes.
+    expect(load).toHaveBeenCalledTimes(21)
+  })
+
   it('still loads soon after activity when the clock is set back', async () => {
     const clock = fakeTimers()
     let setBack = 0

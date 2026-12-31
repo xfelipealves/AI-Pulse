@@ -68,7 +68,8 @@ const loaders: Record<ProviderId, Loader['load']> = {
 
 const poller = createPoller({
   intervalMs: () => settings.refreshSeconds * 1000,
-  minGapMs: 20_000,
+  // A CLI writes files all the time while it works, so this is how often every provider is asked then.
+  minGapMs: 60_000,
   load: async () => {
     activity.attach()
     const enabled = PROVIDERS.filter((id) => settings.providers[id].enabled)

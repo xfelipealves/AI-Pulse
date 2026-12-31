@@ -41,6 +41,10 @@ export function createPoller(options: PollerOptions): { start: () => void; stop:
       do {
         rerun = false
         lastLoad = now()
+        // This load does the work of both timers. One that fires while it runs would load everything twice.
+        cancelInterval?.()
+        cancelNudge?.()
+        cancelNudge = undefined
         await options.load().catch(() => undefined)
       } while (rerun)
       running = undefined

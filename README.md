@@ -23,7 +23,7 @@ Coding agents have rolling limits: a 5-hour window, a weekly cap, a monthly plan
 
 - **See it without looking** — the menu bar shows the fullest limit of the tools you pick, e.g. `Codex 63% · Claude 74%`.
 - **Every account** — multiple Codex and Claude Code logins side by side, each with its email.
-- **Real time** — refreshes every minute and right after Codex or Claude Code do work.
+- **Real time** — refreshes every minute. A longer interval still becomes a minute while Codex or Claude Code are working.
 - **Account management** — add, re-authenticate, switch and remove logins without touching config files.
 - **Local-first** — no server, no telemetry. Tokens go only to their own provider.
 

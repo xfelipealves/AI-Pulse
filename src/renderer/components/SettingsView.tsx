@@ -53,7 +53,7 @@ export function SettingsView({ bridge, login }: { bridge: PulseBridge; login: Lo
         <div className="settingRow">
           <div>
             <strong>Refresh every</strong>
-            <p>Also refreshes when Codex or Claude Code are working.</p>
+            <p>At least every minute while Codex or Claude Code are working.</p>
           </div>
           <select value={settings.refreshSeconds} onChange={(event) => save({ ...settings, refreshSeconds: Number(event.target.value) })}>
             {Object.entries(REFRESH_LABELS).map(([seconds, label]) => (
