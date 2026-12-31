@@ -1,7 +1,7 @@
 import { readFile } from 'node:fs/promises'
 import path from 'node:path'
 import type { Account, UsageWindow } from '../../shared/types'
-import { KEY_PROBLEMS, type SavedKey } from '../settings'
+import { KEY_PROBLEMS, keyDigest, type SavedKey } from '../settings'
 import { failureMessage, fetchJson, record, text, percent, usageAnswer, type FetchJson } from './http'
 
 const USAGE_URL = 'https://opencode.ai/zen/go/v1/usage'
@@ -25,6 +25,7 @@ export async function loadOpenCode(options: OpenCodeOptions): Promise<Account[]>
   if (options.keyProblem) return [{ ...account, error: KEY_PROBLEMS[options.keyProblem] }]
   const key = options.apiKey ?? (options.env ?? process.env).OPENCODE_API_KEY ?? (await savedKey(options.home))
   if (!key) return [{ ...account, error: 'Add your OpenCode Go API key in Settings.' }]
+  account.login = keyDigest(key)
   try {
     return [{ ...account, windows: parseUsage(await (options.fetch ?? fetchJson)(USAGE_URL, { Authorization: `Bearer ${key}` }), (options.now ?? Date.now)()) }]
   } catch (error) {

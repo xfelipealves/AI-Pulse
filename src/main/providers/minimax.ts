@@ -1,5 +1,5 @@
 import type { Account, UsageWindow } from '../../shared/types'
-import { KEY_PROBLEMS, type SavedKey } from '../settings'
+import { KEY_PROBLEMS, keyDigest, type SavedKey } from '../settings'
 import { failureMessage, fetchJson, percent, record, text, type FetchJson } from './http'
 
 const API_BASE = { global: 'https://api.minimax.io', cn: 'https://api.minimaxi.com' }
@@ -15,6 +15,7 @@ export async function loadMiniMax(options: MiniMaxOptions): Promise<Account[]> {
   const account: Account = { id: 'minimax', provider: 'minimax', plan: 'Coding Plan', active: true, windows: [] }
   if (options.keyProblem) return [{ ...account, error: KEY_PROBLEMS[options.keyProblem] }]
   if (!options.apiKey) return [{ ...account, error: 'Add your MiniMax API key in Settings.' }]
+  account.login = keyDigest(options.apiKey)
   try {
     const body = record(await (options.fetch ?? fetchJson)(`${API_BASE[options.region]}${REMAINS_PATH}`, { Authorization: `Bearer ${options.apiKey}` }))
     const status = record(body?.base_resp)?.status_code

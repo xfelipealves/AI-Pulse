@@ -37,6 +37,8 @@ export type Account = {
   id: string
   provider: ProviderId
   email?: string
+  /** Tells apart logins that share an ID and an email: the organization, or a digest of the API key. */
+  login?: string
   plan?: string
   /** The account the provider's CLI or app is currently signed in with. */
   active: boolean

@@ -110,7 +110,7 @@ export async function loadClaude(options: ClaudeOptions): Promise<Account[]> {
 }
 
 function accountOf(login: ClaudeLogin): Account {
-  return { id: login.id, provider: 'claude', email: login.email, active: !login.configDir, windows: [] }
+  return { id: login.id, provider: 'claude', email: login.email, login: login.organizationId, active: !login.configDir, windows: [] }
 }
 
 /** Such a managed login would only repeat the default one. One email can have a personal plan and a team seat. */

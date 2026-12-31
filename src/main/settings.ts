@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto'
 import { mkdir, readFile, rename, writeFile } from 'node:fs/promises'
 import path from 'node:path'
 import { PROVIDERS, type ProviderId, type SecretKey, type Settings } from '../shared/types'
@@ -43,6 +44,11 @@ export const KEY_PROBLEMS = {
   waiting: 'macOS is asking for access to your saved API key. Enter your Mac password and choose Always Allow.',
   // After Deny, macOS asks again only when the app starts. A key restored from another Mac has to be saved again.
   unreadable: 'Your saved API key could not be read. Reopen AI Pulse and choose Always Allow, or save the key again in Settings.'
+}
+
+/** Tells two API keys apart without revealing either. */
+export function keyDigest(apiKey: string): string {
+  return createHash('sha256').update(apiKey).digest('hex').slice(0, 8)
 }
 
 type StoreOptions = {

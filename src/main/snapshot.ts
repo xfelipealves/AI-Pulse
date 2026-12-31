@@ -19,16 +19,26 @@ export async function buildSnapshot(loaders: Loader[], previous: Snapshot | unde
 }
 
 function newestValues(account: Account, last: (Account & { updatedAt: string }) | undefined): Account {
-  if (!last || last.windows.length === 0 || !samePerson(account, last)) return account
+  if (!last || last.windows.length === 0 || !sameLogin(account, last)) return account
   const failed = account.error === 'Usage unavailable'
   const older = account.updatedAt !== undefined && Date.parse(account.updatedAt) < Date.parse(last.updatedAt)
   if (!failed && !older) return account
-  return { ...account, email: account.email ?? last.email, plan: account.plan ?? last.plan, windows: last.windows, updatedAt: last.updatedAt, local: last.local, error: undefined }
+  return {
+    ...account,
+    email: account.email ?? last.email,
+    login: account.login ?? last.login,
+    plan: account.plan ?? last.plan,
+    windows: last.windows,
+    updatedAt: last.updatedAt,
+    local: last.local,
+    error: undefined
+  }
 }
 
-/** Some IDs name a place (`claude:system`, `gemini`), so another person may have signed in there since. */
-function samePerson(left: Account, right: Account): boolean {
-  return !left.email || !right.email || left.email.toLowerCase() === right.email.toLowerCase()
+/** Some IDs name a place (`claude:system`, `opencode`), so another person, team or API key may be there since. */
+function sameLogin(left: Account, right: Account): boolean {
+  const differ = (one: string | undefined, other: string | undefined): boolean => Boolean(one && other && one.toLowerCase() !== other.toLowerCase())
+  return !differ(left.email, right.email) && !differ(left.login, right.login)
 }
 
 /**

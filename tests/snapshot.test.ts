@@ -1,9 +1,11 @@
+import { writeFile } from 'node:fs/promises'
 import path from 'node:path'
 import { describe, expect, it } from 'vitest'
 import type { FetchJson } from '../src/main/providers/http'
 import { loadClaude } from '../src/main/providers/claude'
 import { loadCodex } from '../src/main/providers/codex'
 import { loadCursor } from '../src/main/providers/cursor'
+import { loadMiniMax } from '../src/main/providers/minimax'
 import { loadOpenCode } from '../src/main/providers/opencode'
 import type { Account, Snapshot } from '../src/shared/types'
 import { buildSnapshot, menuBarTitle, type Loader } from '../src/main/snapshot'
@@ -101,6 +103,38 @@ describe('buildSnapshot', () => {
     const previous: Snapshot = { generatedAt: at(0), accounts: [account({ id: 'claude:system', provider: 'claude', email: 'ada@example.com', windows: [window(91)] })] }
     const next = await buildSnapshot([loader(async () => [account({ id: 'claude:system', provider: 'claude', email: 'bo@example.com', error: 'Usage unavailable' })])], previous)
     expect(next.accounts[0]).toMatchObject({ windows: [], error: 'Usage unavailable' })
+  })
+
+  it('never shows the values of the API key or the organization used before', async () => {
+    const home = await tempDir()
+    let online = true
+    const fetch: FetchJson = async (url) => {
+      if (!online) throw new TypeError('fetch failed')
+      if (url.includes('opencode')) return { usage: { rolling: { usagePercent: 91 } } }
+      return url.includes('minimax') ? { model_remains: [{ current_interval_remaining_percent: 9 }] } : { five_hour: { utilization: 91 } }
+    }
+    const token = JSON.stringify({ claudeAiOauth: { accessToken: 'invented' } })
+    const refresh = async (login: string | undefined, previous?: Snapshot): Promise<Snapshot> => {
+      // Claude Code rewrites this file while it works, so for a moment it may not say who is signed in.
+      await writeFile(path.join(home, '.claude.json'), login ? JSON.stringify({ oauthAccount: { emailAddress: 'ada@example.com', organizationUuid: login } }) : '')
+      return buildSnapshot(
+        [
+          loader(() => loadClaude({ home, managedRoot: '/nowhere', readKeychain: async () => token, userAgent: async () => 'ua', fetch }), 'claude'),
+          loader(() => loadOpenCode({ home, apiKey: login ?? 'one', fetch }), 'opencode'),
+          loader(() => loadMiniMax({ apiKey: login ?? 'one', region: 'global', fetch }), 'minimax')
+        ],
+        previous
+      )
+    }
+    const kept = { windows: [{ usedPercent: 91 }], error: undefined }
+
+    const before = await refresh('one')
+    online = false
+    expect((await refresh('one', before)).accounts).toMatchObject([kept, kept, kept])
+    expect((await refresh('two', before)).accounts).toMatchObject(Array(3).fill({ windows: [], error: 'Usage unavailable' }))
+    const unknown = await refresh(undefined, before)
+    expect(unknown.accounts).toMatchObject([kept, kept, kept])
+    expect((await refresh('two', unknown)).accounts[0]).toMatchObject({ windows: [] })
   })
 
   it('never shows the values of whoever used the Cursor CLI before, whose email is not known yet', async () => {
