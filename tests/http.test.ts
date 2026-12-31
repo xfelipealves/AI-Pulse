@@ -120,6 +120,39 @@ describe('withBackoff', () => {
     expect(answer).toHaveBeenCalledTimes(2)
   })
 
+  it('keeps reporting a refused login without asking each minute, and tries a new one right away', async () => {
+    const { answer, call, wait } = setup()
+    answer.mockRejectedValue(new HttpError(401))
+    for (let minute = 0; minute < 24 * 60; minute++) {
+      expect(await call('expired')).toMatchObject({ status: 401 })
+      wait(60_000)
+    }
+    // At 0, 1, 3 and 7 minutes, and then at the 95 quarters of an hour left in the day.
+    expect(answer).toHaveBeenCalledTimes(4 + 95)
+
+    answer.mockResolvedValue({})
+    expect(await call('renewed')).toBeUndefined()
+  })
+
+  it('waits after a refused renewal, but not for the renewal of another login', async () => {
+    const answer = vi.fn(async () => Promise.reject(new HttpError(400)))
+    const fetch = withBackoff(answer, () => 0)
+    const renew = (refreshToken: string) => failure(fetch('https://example.com/token', {}, new URLSearchParams({ refresh_token: refreshToken })))
+
+    expect([await renew('old'), await renew('old')]).toMatchObject([{ status: 400 }, { status: 400 }])
+    expect(answer).toHaveBeenCalledTimes(1)
+    await renew('new')
+    expect(answer).toHaveBeenCalledTimes(2)
+  })
+
+  it('does not wait when a proxy asks for its own login', async () => {
+    const { answer, call } = setup()
+    answer.mockRejectedValue(new HttpError(401, undefined, true))
+    await call()
+    await call()
+    expect(answer).toHaveBeenCalledTimes(2)
+  })
+
   it('starts over after a success, and does not hold back other logins or errors', async () => {
     const { answer, call, wait } = setup()
     await call()
