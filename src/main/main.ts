@@ -1,4 +1,4 @@
-import { BrowserWindow, Menu, Tray, app, ipcMain, nativeImage, safeStorage, screen, shell } from 'electron'
+import { BrowserWindow, Menu, Tray, app, ipcMain, nativeImage, powerMonitor, safeStorage, screen, shell } from 'electron'
 import { homedir, tmpdir } from 'node:os'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
@@ -98,6 +98,11 @@ app.whenReady().then(async () => {
   window.once('ready-to-show', () => showWindow(false))
   if (CAPTURE_DIR) window.webContents.once('did-finish-load', () => void captureScreens(CAPTURE_DIR))
   poller.start()
+  powerMonitor.on('resume', () => {
+    // The numbers are from before the sleep; this marks them until new ones arrive.
+    updateTrayTitle()
+    void poller.wake()
+  })
 })
 
 app.on('before-quit', () => {

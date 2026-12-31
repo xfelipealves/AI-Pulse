@@ -9,10 +9,10 @@ export type PollerOptions = {
 }
 
 /**
- * Runs `load` every `intervalMs`, on demand (`refresh`), and soon after activity (`nudge`).
+ * Runs `load` every `intervalMs`, on demand (`refresh`), soon after activity (`nudge`), and after sleep (`wake`).
  * Loads never overlap; a request made during a load runs once it finishes.
  */
-export function createPoller(options: PollerOptions): { start: () => void; stop: () => void; refresh: () => Promise<void>; nudge: () => void } {
+export function createPoller(options: PollerOptions): { start: () => void; stop: () => void; refresh: () => Promise<void>; nudge: () => void; wake: () => Promise<void> } {
   const now = options.now ?? Date.now
   const setTimer =
     options.setTimer ??
@@ -63,6 +63,13 @@ export function createPoller(options: PollerOptions): { start: () => void; stop:
     }, wait)
   }
 
+  /** Timers stand still during sleep. The network may not be back yet, so load once more after the gap. */
+  const wake = async (): Promise<void> => {
+    if (stopped) return
+    await refresh()
+    nudge()
+  }
+
   return {
     start: () => {
       stopped = false
@@ -75,6 +82,7 @@ export function createPoller(options: PollerOptions): { start: () => void; stop:
       cancelNudge = undefined
     },
     refresh,
-    nudge
+    nudge,
+    wake
   }
 }

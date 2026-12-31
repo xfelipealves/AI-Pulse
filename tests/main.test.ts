@@ -48,6 +48,7 @@ vi.mock('electron', async () => {
         return { popup: nothing }
       }
     },
+    powerMonitor: new EventEmitter(),
     safeStorage: {},
     screen: {},
     shell: { openExternal: async (url: string) => void (shown.browser = url) }
@@ -65,9 +66,10 @@ async function start(isPackaged = true): Promise<void> {
 }
 
 afterEach(async () => {
-  const { app } = await import('electron')
+  const { app, powerMonitor } = await import('electron')
   app.emit('before-quit')
   app.removeAllListeners()
+  powerMonitor.removeAllListeners()
   Object.assign(shown, { title: '', refreshes: 0, page: '', browser: '' })
   vi.useRealTimers()
   vi.unstubAllEnvs()
@@ -82,6 +84,16 @@ describe('the app', () => {
       await vi.advanceTimersByTimeAsync(1_000)
     }
     expect(shown.refreshes).toBe(1 + 10)
+  })
+
+  it('marks the old numbers as soon as the Mac wakes, and refreshes them', async () => {
+    await start()
+    vi.setSystemTime(Date.now() + 60 * 60_000)
+
+    const { powerMonitor } = await import('electron')
+    powerMonitor.emit('resume')
+    expect(shown.title).toBe('Codex 63%? · Claude 74%?')
+    await vi.waitFor(() => expect(shown).toMatchObject({ title: 'Codex 63% · Claude 74%', refreshes: 2 }))
   })
 
   it('opens its own page once installed, whatever the environment says', async () => {
