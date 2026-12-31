@@ -52,6 +52,8 @@ Coding agents have rolling limits: a 5-hour window, a weekly cap, a monthly plan
 
 Providers that aren't signed in on your Mac simply don't appear. Turn providers on or off in **Settings**.
 
+**Before you use it with Claude:** Anthropic says that [Claude Code logins](https://code.claude.com/docs/en/legal-and-compliance) are for Claude Code and its own apps, does not permit other apps to use them on your behalf, and may act on that without notice. AI Pulse asks for your usage with that login, so this could affect your Claude account. Claude is on by default; to avoid the risk, turn it off in **Settings**.
+
 OpenCode Go also accepts `OPENCODE_API_KEY`, but only when AI Pulse is started from a terminal: macOS does not pass the variables of your shell to apps opened from Finder.
 
 ## Install
@@ -137,21 +139,31 @@ The main process owns all credentials and network calls; the renderer only recei
 | Symptom                              | Fix                                                                                                                                                                                    |
 | ------------------------------------ | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | A provider is missing                | Turn it on in Settings and sign in to it on this Mac.                                                                                                                                  |
-| `Login expired` on a Codex account   | Settings → Accounts → **Re-authenticate**. AI Pulse tries a refused login again only every 15 minutes, but a new one right away.                                                       |
-| `Session expired` on Claude Code     | Open Claude Code (system login) or **Re-authenticate** (added logins).                                                                                                                 |
+| `Login expired` on a Codex account   | Settings → Accounts → **Re-authenticate**. A refused login is tried again every 15 minutes or when you click **Refresh**, a new one right away.                                        |
+| `Session expired` on Claude Code     | Open Claude Code (system login; until then, the menu bar leaves Claude out) or **Re-authenticate** (added logins).                                                                     |
 | Gemini says there is no quota        | That Google account has no Gemini Code Assist license.                                                                                                                                 |
 | `Usage unavailable`                  | The provider didn't answer, or AI Pulse didn't understand the answer. It tries again on the next refresh.                                                                              |
-| `Couldn't refresh`                   | The provider didn't answer; the card keeps the last values and their age, and the menu bar adds a `?`. After a rate limit, AI Pulse waits longer before asking again.                  |
+| `Couldn't refresh`                   | The provider didn't answer; the card keeps the last values and their age. After 10 minutes the menu bar adds a `?`. After a rate limit, AI Pulse waits longer before asking again.     |
 | `This account has no access…`        | The provider accepts the login but refuses to show its usage, for example after the account left a team. Signing in again does not help.                                               |
 | macOS asks for a Keychain password   | It protects the API keys you saved, and macOS asks again after an update. Enter your Mac login password and click **Always Allow**. After **Deny**, reopen AI Pulse to be asked again. |
 | Keychain access denied by mistake    | Claude Code and Cursor keep their logins there. Click **Refresh** to be asked again; otherwise AI Pulse waits 15 minutes.                                                              |
 | Menu bar says "Electron" in dev mode | Expected with `npm run dev`; the packaged app is named AI Pulse.                                                                                                                       |
 
+## Uninstall
+
+Moving the app to the Trash leaves its data on your Mac, including the accounts you added. To delete that too, start in **Settings**:
+
+1. Turn off **Open at login**.
+2. **Remove** the Claude Code accounts you added, which also deletes their Keychain items, and the saved Codex profiles you no longer need.
+3. **Forget** the API keys you saved.
+
+Then quit AI Pulse, move it to the Trash and delete its folder in `~/Library/Application Support`. You stay signed in to Codex, Claude Code and your other tools.
+
 ## Limitations
 
 - macOS only; release builds are Apple silicon and not yet notarized.
 - Usage endpoints are internal to each provider and may change without notice. The Claude endpoint only serves Claude Code, so AI Pulse identifies as the installed Claude Code version.
-- Anthropic doesn't support third-party use of Claude Code logins and may restrict it. Turn Claude off in Settings if that matters to you.
+- Anthropic does not permit other apps to use Claude Code logins and may act on it; see the note under [Supported providers](#supported-providers).
 - Gemini support is experimental and requires the Gemini CLI.
 - No history or alerts (yet).
 
