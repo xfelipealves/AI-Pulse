@@ -104,7 +104,7 @@ describe('withBackoff', () => {
 
   it('waits longer after each 429 without Retry-After, up to 15 minutes', async () => {
     const { answer, call, wait } = setup()
-    // A refresh every 20 seconds, as while Codex or Claude Code are working.
+    // Asked every 20 seconds, more often than AI Pulse refreshes.
     for (let elapsed = 0; elapsed < 60 * 60_000; elapsed += 20_000) {
       expect(await call()).toMatchObject({ status: 429 })
       wait(20_000)

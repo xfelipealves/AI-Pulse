@@ -23,7 +23,7 @@ Coding agents have rolling limits: a 5-hour window, a weekly cap, a monthly plan
 
 - **See it without looking** — the menu bar shows the fullest limit of the tools you pick, e.g. `Codex 63% · Claude 74%`.
 - **Every account** — multiple Codex and Claude Code logins side by side, each with its email.
-- **Real time** — refreshes every minute. A longer interval still becomes a minute while Codex or Claude Code are working.
+- **Real time** — refreshes every minute. If you choose a longer interval, it drops to one minute while Codex or Claude Code is working.
 - **Account management** — add, re-authenticate, switch and remove logins without touching config files.
 - **Local-first** — no server, no telemetry. Tokens go only to their own provider.
 
@@ -52,7 +52,7 @@ Coding agents have rolling limits: a 5-hour window, a weekly cap, a monthly plan
 
 Providers that aren't signed in on your Mac simply don't appear. Turn providers on or off in **Settings**.
 
-**Before you use it with Claude:** Anthropic says that [Claude Code logins](https://code.claude.com/docs/en/legal-and-compliance) are for Claude Code and its own apps, does not permit other apps to use them on your behalf, and may act on that without notice. AI Pulse asks for your usage with that login, so this could affect your Claude account. Claude is on by default; to avoid the risk, turn it off in **Settings**.
+**Before you use it with Claude:** Anthropic says that [Claude Code logins](https://code.claude.com/docs/en/legal-and-compliance) are for Claude Code and Anthropic's own apps, does not permit other apps to use them on your behalf, and may act on that without notice. AI Pulse asks for your usage with that login, so this could affect your Claude account. Claude is on by default; to avoid the risk, turn it off in **Settings**.
 
 OpenCode Go also accepts `OPENCODE_API_KEY`, but only when AI Pulse is started from a terminal: macOS does not pass the variables of your shell to apps opened from Finder.
 
@@ -84,7 +84,7 @@ npm run package:mac    # build dist/mac-arm64/AI Pulse.app, a .dmg and a .zip
 
 ## Using AI Pulse
 
-- **Click** the pulse icon in the menu bar to open the window; **right-click** for Refresh, Quit and the version, which opens the page of the latest one.
+- **Click** the pulse icon in the menu bar to open the window; **right-click** for Refresh, Quit and the version you have, which links to the latest release.
 - The menu bar shows the fullest limit of the account you are signed in with. In Cursor, Gemini and Claude Code, 100% can mean that only one group of models is used up; open the window to see which. A `?` after a number means that it is more than 10 minutes old.
 - Bars fill as you use a plan and turn yellow at 70% and red at 90%. Each shows when it resets.
 - The gear opens **Settings**:
@@ -157,7 +157,7 @@ Moving the app to the Trash leaves its data on your Mac, including the accounts 
 2. **Remove** the Claude Code accounts you added, which also deletes their Keychain items, and the saved Codex profiles you no longer need.
 3. **Forget** the API keys you saved.
 
-Then quit AI Pulse, move it to the Trash and delete its folder in `~/Library/Application Support`. You stay signed in to Codex, Claude Code and your other tools.
+Then quit AI Pulse, move it to the Trash and delete the `AI Pulse` folder in `~/Library/Application Support`. You stay signed in to Codex, Claude Code and your other tools.
 
 ## Limitations
 
