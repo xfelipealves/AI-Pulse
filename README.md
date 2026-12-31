@@ -44,7 +44,7 @@ Coding agents have rolling limits: a 5-hour window, a weekly cap, a monthly plan
 | Provider        | What you see                                     | Where the login comes from                                           | Default |
 | --------------- | ------------------------------------------------ | -------------------------------------------------------------------- | ------- |
 | **Codex**       | 5h and weekly, per account                       | `~/.codex/auth.json` and saved profiles in `~/.codex/auth-profiles/` | On      |
-| **Claude Code** | 5h and weekly, per account                       | macOS Keychain (`Claude Code-credentials`)                           | On      |
+| **Claude Code** | 5h, weekly and weekly per model, per account     | macOS Keychain (`Claude Code-credentials`)                           | On      |
 | **Cursor**      | Total, Cursor models and other models this cycle | Cursor CLI session in the Keychain, or the Cursor app (read-only)    | On      |
 | **Gemini CLI**  | Quota per model family _(experimental)_          | `~/.gemini/oauth_creds.json`                                         | Off     |
 | **OpenCode Go** | 5h, weekly and monthly                           | API key in Settings, `OPENCODE_API_KEY`, or OpenCode's saved key     | Off     |
@@ -81,7 +81,7 @@ npm run package:mac    # build dist/mac-arm64/AI Pulse.app, a .dmg and a .zip
 ## Using AI Pulse
 
 - **Click** the pulse icon in the menu bar to open the window; **right-click** for Refresh and Quit.
-- The menu bar shows the fullest limit of the account you are signed in with. In Cursor and Gemini, 100% can mean that only one group of models is used up; open the window to see which. A `?` after a number means that it is more than 10 minutes old.
+- The menu bar shows the fullest limit of the account you are signed in with. In Cursor, Gemini and Claude Code, 100% can mean that only one group of models is used up; open the window to see which. A `?` after a number means that it is more than 10 minutes old.
 - Bars fill as you use a plan and turn yellow at 70% and red at 90%. Each shows when it resets.
 - The gear opens **Settings**:
   - **General** — usage in the menu bar, refresh interval (30 s – 5 min), open at login.

@@ -14,9 +14,12 @@ const KEYCHAIN_SERVICE = 'Claude Code-credentials'
 const EXPIRED = 'Session expired. Re-authenticate this account.'
 /** Claude Code renews its own login when it runs, so signing in again is not needed. */
 const SYSTEM_EXPIRED = 'Session expired. Open Claude Code to renew it.'
+/** Some plans also have a weekly limit for one model. The others are null. */
 const WINDOWS: Array<[key: string, label: string]> = [
   ['five_hour', '5h'],
-  ['seven_day', 'Weekly']
+  ['seven_day', 'Weekly'],
+  ['seven_day_opus', 'Opus'],
+  ['seven_day_sonnet', 'Sonnet']
 ]
 
 /** A Claude Code login: the default one, or one kept in its own `CLAUDE_CONFIG_DIR`. */
